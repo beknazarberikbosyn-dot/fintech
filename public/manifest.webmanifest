@@ -1,0 +1,10 @@
+{
+  "name": "Saq — второе мнение перед финансовым «да»",
+  "short_name": "Saq",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#1a1713",
+  "theme_color": "#1a1713",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

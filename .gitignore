@@ -1,0 +1,11 @@
+node_modules
+dist
+.env
+.env.local
+.vercel
+*.log
+*.tsbuildinfo
+.inhabited/
+.impeccable/review/
+.impeccable/questions/
+.impeccable/mocks/
