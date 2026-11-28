@@ -224,3 +224,29 @@ export function shares(a: Analysis): number[] {
   const total = a.hits.reduce((s, h) => s + Math.max(0, h.contribution), 0) || 1;
   return a.reasons.map((h) => h.contribution / total);
 }
+
+/**
+ * How many of the score's dots each listed reason struck.
+ * The score is split across all risk-raising signals in proportion to their
+ * weight (largest-remainder rounding); the first entries are the top-3
+ * reasons in display order, the remainder belongs to smaller signals and the
+ * baseline. Counts always add up to the score.
+ */
+export function dotGroups(a: Analysis): number[] {
+  const pos = a.hits.filter((h) => h.contribution > 0);
+  const total = pos.reduce((s, h) => s + h.contribution, 0);
+  if (!total || a.reasons.length === 0) return [];
+  const raw = a.reasons.map((h) => (a.score * h.contribution) / total);
+  const counts = raw.map(Math.floor);
+  let left = Math.round(raw.reduce((s, x) => s + x, 0)) - counts.reduce((s, x) => s + x, 0);
+  raw
+    .map((x, i) => [x - Math.floor(x), i] as const)
+    .sort((p, q) => q[0] - p[0])
+    .forEach(([, i]) => {
+      if (left > 0) {
+        counts[i]++;
+        left--;
+      }
+    });
+  return counts;
+}

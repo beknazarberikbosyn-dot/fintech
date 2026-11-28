@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { EXAMPLES, useT } from "../i18n";
-import { analyze, type Analysis } from "../lib/engine";
+import { analyze, dotGroups, type Analysis } from "../lib/engine";
 import { aiExtract, fileToBase64 } from "../lib/ai";
 import { DotField, Icon } from "../components/Marks";
 import { ResultDetails, VerdictLine } from "../components/Result";
 
 type Example = keyof typeof EXAMPLES;
+
+const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/** Grow the paste box with its content instead of showing a resize grip. */
+function autoGrow(el: HTMLTextAreaElement) {
+  el.style.height = "auto";
+  el.style.height = `${Math.min(el.scrollHeight, 420)}px`;
+}
 
 export function Check() {
   const { t, lang } = useT();
@@ -18,6 +26,10 @@ export function Check() {
   const [runId, setRunId] = useState(0);
   const [example, setExample] = useState<Example | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (areaRef.current) autoGrow(areaRef.current);
+  }, [text]);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -34,7 +46,7 @@ export function Check() {
       setResult(analyze(source));
       setAiUsed(false);
       setRunId((n) => n + 1);
-      requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }));
     } else {
       setResult(null);
     }
@@ -51,7 +63,7 @@ export function Check() {
       setResult(analyze(merged, { aiFeatures: ai.features }));
       setAiUsed(true);
       setRunId((n) => n + 1);
-      requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }));
     } else if (!source.trim()) {
       setError(t.check.screenshotHint);
     }
@@ -79,7 +91,8 @@ export function Check() {
       <div className="check-grid">
         <section className="check-input" aria-labelledby="check-h">
           <h1 id="check-h" className="check-title">
-            {t.check.title}
+            <span className="t-long">{t.check.title}</span>
+            <span className="t-short">{t.check.titleShort}</span>
           </h1>
           <form
             className="slab paste"
@@ -94,13 +107,14 @@ export function Check() {
             </label>
             <textarea
               id="offer"
+              ref={areaRef}
               value={text}
               onChange={(e) => {
                 setText(e.target.value);
                 setExample(null);
               }}
               placeholder={t.check.placeholder}
-              rows={6}
+              rows={5}
               spellCheck={false}
               aria-describedby="offer-note"
               aria-invalid={Boolean(error) || undefined}
@@ -149,6 +163,7 @@ export function Check() {
             <DotField
               score={result ? result.score : 0}
               verdict={result?.verdict}
+              groups={result ? dotGroups(result) : []}
               animateKey={runId}
               size={300}
               label={result ? `${t.result.score}: ${result.score} ${t.result.of}` : t.result.score}

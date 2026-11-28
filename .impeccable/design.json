@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-28T17:30:00Z",
+  "title": "Design System: Saq",
+  "extensions": {
+    "colorMeta": {
+      "stone": { "role": "neutral", "displayName": "Carbon Stone", "tonalRamp": ["#0b0a08", "#110f0c", "#1a1713", "#24201b", "#34302a", "#4a453d", "#6b655b", "#8f897e"] },
+      "mark": { "role": "neutral", "displayName": "Pecked Bone", "tonalRamp": ["#4a4540", "#6b6458", "#7d7468", "#a79d8e", "#c4baa9", "#ded4c4", "#ebe4d8", "#f6f2ea"] },
+      "safe": { "role": "secondary", "displayName": "Grey-green Lichen", "tonalRamp": ["#26301f", "#3b4a35", "#55684f", "#728c6c", "#93b08c", "#acc4a6", "#c6d8c1", "#e1ecde"] },
+      "check": { "role": "tertiary", "displayName": "Ochre Lichen", "tonalRamp": ["#3a2a0c", "#5a4114", "#7f5c1e", "#ab7e2c", "#d9a441", "#e3ba6b", "#ecd099", "#f6e8c9"] },
+      "stop": { "role": "primary", "displayName": "Haematite", "tonalRamp": ["#3a160c", "#5a2214", "#7e3220", "#a6452d", "#ce5f3f", "#dc8166", "#e8a893", "#f4d1c5"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Check page headline only (desktop)." },
+      "verdict": { "displayName": "Verdict word", "purpose": "Safe / Check more / Stop, with opsz 72, coloured by verdict." },
+      "label": { "displayName": "Label", "purpose": "Field labels, metadata, legends." }
+    },
+    "shadows": [
+      { "name": "slab-relief", "value": "inset 0 3px 6px rgba(0,0,0,.55), inset 0 -1px 0 rgba(222,212,196,.07), 0 1px 0 rgba(222,212,196,.06)", "purpose": "The one pressed surface per screen." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.23, 1, 0.32, 1)", "purpose": "Strikes, button press, chip press." },
+      { "name": "strike", "value": "220ms ease-out, scale .45→1 + opacity, staggered ≤650ms", "purpose": "Dots arriving in the score field; gated on visibility; off under reduced motion." }
+    ],
+    "breakpoints": [
+      { "name": "md", "value": "720px" },
+      { "name": "lg", "value": "900px" },
+      { "name": "nav", "value": "960px" }
+    ]
+  },
+  "components": [
+    { "name": "Primary Button", "kind": "button", "refersTo": "button-primary", "description": "The single main action per view.", "html": "<button class=\"ds-btn\">Проверить</button>", "css": ".ds-btn{background:#ded4c4;color:#1a1713;border:0;border-radius:14px;min-height:52px;padding:0 24px;font:600 17px 'Golos Text',system-ui,sans-serif;cursor:pointer;transition:transform 160ms cubic-bezier(.23,1,.32,1),background-color 160ms ease}.ds-btn:hover{background:#f0e8da}.ds-btn:active{transform:scale(.97)}.ds-btn:focus-visible{outline:2px solid #d9a441;outline-offset:3px}" },
+    { "name": "Ghost Button", "kind": "button", "refersTo": "button-ghost", "description": "Secondary action.", "html": "<button class=\"ds-btn-ghost\">Скриншот</button>", "css": ".ds-btn-ghost{background:transparent;color:#ded4c4;border:0;box-shadow:inset 0 0 0 1px rgba(222,212,196,.35);border-radius:14px;min-height:52px;padding:0 24px;font:600 17px 'Golos Text',system-ui,sans-serif;cursor:pointer}.ds-btn-ghost:hover{background:rgba(222,212,196,.12)}.ds-btn-ghost:focus-visible{outline:2px solid #d9a441;outline-offset:3px}" },
+    { "name": "Chip", "kind": "chip", "refersTo": "chip", "description": "Example and option toggles; dotted when unstruck.", "html": "<button class=\"ds-chip\">Аренда карты</button> <button class=\"ds-chip\" aria-pressed=\"true\">Инвест-клуб</button>", "css": ".ds-chip{background:transparent;color:#ded4c4;border:1.5px dotted rgba(222,212,196,.35);border-radius:999px;min-height:40px;padding:0 14px;font:15px 'Golos Text',system-ui,sans-serif;cursor:pointer}.ds-chip:hover{border-color:#ded4c4;background:rgba(222,212,196,.12)}.ds-chip[aria-pressed=true]{border-style:solid;border-color:#ded4c4;background:rgba(222,212,196,.12)}" },
+    { "name": "Slab", "kind": "input", "refersTo": "slab", "description": "Recessed paste box, the one relief per screen.", "html": "<div class=\"ds-slab\"><textarea placeholder=\"Например: «Сдай карту в аренду…»\"></textarea></div>", "css": ".ds-slab{background:#110f0c;border-radius:18px;padding:12px;box-shadow:inset 0 3px 6px rgba(0,0,0,.55),inset 0 -1px 0 rgba(222,212,196,.07)}.ds-slab textarea{width:100%;min-height:7em;background:transparent;border:0;color:#ded4c4;font:17px/1.5 'Golos Text',system-ui,sans-serif;resize:none}.ds-slab:focus-within{box-shadow:inset 0 3px 6px rgba(0,0,0,.55),0 0 0 2px #d9a441}.ds-slab textarea:focus{outline:none}" },
+    { "name": "Verdict", "kind": "custom", "description": "Verdict word + glyph + number.", "html": "<p class=\"ds-verdict\">Стоп</p><p class=\"ds-score\"><b>99</b> из 100</p>", "css": ".ds-verdict{font:600 46px/1 'Literata',Georgia,serif;letter-spacing:-.02em;color:#ce5f3f;margin:0}.ds-score{font:20px 'Golos Text',system-ui,sans-serif;color:#a79d8e;font-variant-numeric:tabular-nums}.ds-score b{color:#ded4c4;font-size:26px}" },
+    { "name": "Pecked Rule", "kind": "custom", "description": "Divider made of struck dots.", "html": "<div class=\"ds-rule\"></div>", "css": ".ds-rule{height:6px;width:100%;background-image:radial-gradient(circle,rgba(222,212,196,.35) 1.3px,transparent 1.8px);background-size:9px 6px;background-repeat:repeat-x}" }
+  ],
+  "narrative": {
+    "northStar": "Tamgaly stone: risk pecked in, mark by mark",
+    "overview": "Desert-varnished carbon rock at night. Every datum is pecked into it as struck dots: the 10x10 score field grouped by reason, reason rows, the pecked forecast trail, pecked rules and the dotted eye logo. One recessed slab per screen carries relief.",
+    "keyCharacteristics": ["Countable score field", "Verdict colour on marks only", "Literata + Golos Text", "Dark from the use scene, not the category"],
+    "rules": [
+      { "name": "Marks-Not-Flood", "body": "Verdict colours only on dots, the verdict word and swatches.", "section": "colors" },
+      { "name": "One Relief", "body": "Only the slab is pressed; everything else is flat stone.", "section": "elevation" },
+      { "name": "Tabular Numbers", "body": "Every number uses Golos Text with tnum.", "section": "typography" }
+    ],
+    "dos": ["Make every number countable or traceable to a reason", "End every verdict with an action", "Label synthetic data"],
+    "donts": ["Red floods or warning triangles", "Gradient gauges or balance heroes", "Cards around sections, kickers above headings", "Motion other than the strike"]
+  }
+}

@@ -5,6 +5,17 @@ import { Icon } from "../components/Marks";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
+/** "Точность (precision)": the English term is hidden on phones to save width. */
+function Gloss({ s }: { s: string }) {
+  const [main, rest] = s.split(" (");
+  return (
+    <>
+      {main}
+      {rest && <span className="gloss"> ({rest}</span>}
+    </>
+  );
+}
+
 export function Accuracy() {
   const { t } = useT();
   const [seed, setSeed] = useState(2026);
@@ -43,8 +54,12 @@ export function Accuracy() {
           <thead>
             <tr>
               <th scope="col">{t.acc.model}</th>
-              <th scope="col">{t.acc.precision}</th>
-              <th scope="col">{t.acc.recall}</th>
+              <th scope="col">
+                <Gloss s={t.acc.precision} />
+              </th>
+              <th scope="col">
+                <Gloss s={t.acc.recall} />
+              </th>
               <th scope="col">{t.acc.f1}</th>
               <th scope="col">{t.acc.fpr}</th>
             </tr>
@@ -89,11 +104,11 @@ export function Accuracy() {
               <tr>
                 <th scope="row">{t.acc.trueScam}</th>
                 <td className="good">{rep.saq.tp}</td>
-                <td className="bad">{rep.saq.fn}</td>
+                <td className={rep.saq.fn ? "bad" : ""}>{rep.saq.fn}</td>
               </tr>
               <tr>
                 <th scope="row">{t.acc.trueOk}</th>
-                <td className="bad">{rep.saq.fp}</td>
+                <td className={rep.saq.fp ? "bad" : ""}>{rep.saq.fp}</td>
                 <td className="good">{rep.saq.tn}</td>
               </tr>
             </tbody>
@@ -118,7 +133,7 @@ export function Accuracy() {
               {misses.map((r) => (
                 <li key={r.offer.id}>
                   <p className="label num">
-                    {r.offer.label.scam ? t.acc.trueScam : t.acc.trueOk} · {r.offer.label.template} · {r.score}/100
+                    {r.offer.label.scam ? t.acc.trueScam : t.acc.trueOk} · {t.result.score} {r.score}/100
                   </p>
                   <p lang="ru">{r.offer.text}</p>
                 </li>

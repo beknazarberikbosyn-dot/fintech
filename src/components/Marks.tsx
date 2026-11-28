@@ -1,5 +1,5 @@
 // Pecked marks: every graphic in Saq is built from struck dots.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Verdict } from "../lib/engine";
 
 const prefersReducedMotion = () =>
@@ -36,20 +36,28 @@ function strikeOrder(n: number, seed: number): number[] {
   return idx;
 }
 
+/** Group tones: the top reason strikes in full colour, the next ones fainter. */
+export const GROUP_OPACITY = [1, 0.66, 0.42];
+
 /**
  * The score as a 10×10 field. Struck dots fill row by row, so 67 reads as six
- * full rows and seven more: the number is countable. They arrive in a random
- * hammer order over ~650 ms.
+ * full rows and seven more: the number is countable. Dots are grouped by
+ * reason, in the order of the reasons listed under the verdict, so every
+ * strike belongs to a cause. They arrive in a random hammer order over
+ * ~650 ms, once the field is actually on screen.
  */
 export function DotField({
   score,
   verdict,
+  groups = [],
   size = 260,
   animateKey,
   label,
 }: {
   score: number | null;
   verdict?: Verdict;
+  /** Dots per reason, in reason order; the remainder is struck in a neutral tone. */
+  groups?: number[];
   size?: number;
   animateKey?: string | number;
   label?: string;
@@ -62,23 +70,58 @@ export function DotField({
     order.forEach((cell, k) => (d[cell] = Math.round((k / Math.max(1, n)) * total)));
     return d;
   }, [order, n]);
-  const [anim, setAnim] = useState(false);
+  const ref = useRef<SVGSVGElement>(null);
+  // "waiting" = a new score arrived but the field is not on screen yet.
+  const [phase, setPhase] = useState<"still" | "waiting" | "striking">("still");
   useEffect(() => {
-    if (score === null || prefersReducedMotion()) return setAnim(false);
-    setAnim(true);
-    const t = setTimeout(() => setAnim(false), 1000);
-    return () => clearTimeout(t);
-  }, [animateKey, score]);
+    if (score === null || !n || prefersReducedMotion()) return setPhase("still");
+    setPhase("waiting");
+    const el = ref.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const start = () => {
+      setPhase("striking");
+      timer = setTimeout(() => setPhase("still"), 1000);
+    };
+    if (!el || typeof IntersectionObserver === "undefined") {
+      start();
+      return () => clearTimeout(timer);
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.intersectionRatio >= 0.6)) {
+          io.disconnect();
+          start();
+        }
+      },
+      { threshold: [0, 0.6, 1] },
+    );
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      clearTimeout(timer);
+    };
+  }, [animateKey, score, n]);
 
   const color = verdict ? `var(--${verdict})` : "var(--mark)";
+  const toneOf = useMemo(() => {
+    const t: { fill: string; opacity: number }[] = [];
+    groups.forEach((count, g) => {
+      for (let k = 0; k < count; k++) t.push({ fill: color, opacity: GROUP_OPACITY[g] ?? 0.42 });
+    });
+    while (t.length < n) t.push({ fill: groups.length ? "var(--mark-3)" : color, opacity: 1 });
+    return t;
+  }, [groups, n, color]);
+
   const step = 10;
   return (
     <svg
+      ref={ref}
       viewBox="0 0 100 100"
       width={size}
       height={size}
       role="img"
       aria-label={label}
+      className={"dot-field " + phase}
       style={{ display: "block", maxWidth: "100%", height: "auto" }}
     >
       {Array.from({ length: 100 }, (_, i) => {
@@ -88,12 +131,13 @@ export function DotField({
         return struck ? (
           <circle
             key={`${animateKey}-${i}`}
-            className={"dot-struck" + (anim ? " animate" : "")}
-            style={anim ? { animationDelay: `${delay[i]}ms` } : undefined}
+            className={"dot-struck" + (phase === "striking" ? " animate" : "")}
+            style={phase === "striking" ? { animationDelay: `${delay[i]}ms` } : undefined}
             cx={x}
             cy={y}
-            r={3.4}
-            fill={color}
+            r={2.9}
+            fill={toneOf[i].fill}
+            fillOpacity={toneOf[i].opacity}
           />
         ) : (
           <circle key={i} cx={x} cy={y} r={1.25} fill="var(--mark-a22)" />
@@ -104,12 +148,12 @@ export function DotField({
 }
 
 /** A row of struck dots for one reason's contribution. */
-export function DotBar({ value, max = 4, dots = 16, tone = "var(--v, var(--mark))" }: { value: number; max?: number; dots?: number; tone?: string }) {
+export function DotBar({ value, max = 4, dots = 16, tone = "var(--v, var(--mark))", opacity = 1 }: { value: number; max?: number; dots?: number; tone?: string; opacity?: number }) {
   const filled = Math.max(1, Math.round((Math.min(Math.abs(value), max) / max) * dots));
   return (
     <svg viewBox={`0 0 ${dots * 8} 8`} width={dots * 8} height={8} aria-hidden="true" style={{ display: "block", maxWidth: "100%" }}>
       {Array.from({ length: dots }, (_, i) => (
-        <circle key={i} cx={4 + i * 8} cy={4} r={i < filled ? 2.9 : 1.1} fill={i < filled ? tone : "var(--mark-a22)"} />
+        <circle key={i} cx={4 + i * 8} cy={4} r={i < filled ? 2.9 : 1.1} fill={i < filled ? tone : "var(--mark-a22)"} fillOpacity={i < filled ? opacity : 1} />
       ))}
     </svg>
   );

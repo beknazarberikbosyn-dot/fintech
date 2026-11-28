@@ -172,9 +172,14 @@ export function Trainer() {
                   {t.trainer.honest}
                 </button>
               </div>
-              <button type="button" className="btn" disabled={verdict === null} onClick={submit}>
+              <button type="button" className="btn" disabled={verdict === null} onClick={submit} aria-describedby="trainer-hint">
                 {t.trainer.checkAnswer}
               </button>
+              {verdict === null && (
+                <p id="trainer-hint" className="label action-hint">
+                  {t.trainer.pickFirst}
+                </p>
+              )}
             </div>
           ) : (
             result && (

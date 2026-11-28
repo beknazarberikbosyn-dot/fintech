@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useT } from "../i18n";
 import {
@@ -14,8 +14,7 @@ import {
 } from "../lib/budget";
 import { load, save } from "../lib/store";
 
-const tenge = (n: number) => `${Math.round(n).toLocaleString("ru-RU").replace(/ /g, " ")} ₸`;
-const short = (n: number) => (Math.abs(n) >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.round(n)));
+const tenge = (n: number) => `${Math.round(n).toLocaleString("ru-RU").replace(/\s/g, "\u00a0")}\u00a0₸`;
 
 function initialOffer(q: URLSearchParams): OfferInput {
   const kind = q.get("kind");
@@ -188,11 +187,21 @@ function Templ({ s, n }: { s: string; n: number }) {
   );
 }
 
+/** Chart drawn at its real pixel width, so labels stay 12px on a phone. */
 function Chart({ f }: { f: Forecast }) {
   const { t } = useT();
-  const W = 720;
-  const H = 300;
-  const padL = 52;
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(720);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(280, Math.round(e.contentRect.width))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = W < 500 ? 240 : 300;
+  const padL = 64;
+  const short = (n: number) => (n === 0 ? "0" : `${Math.round(n / 1000)} ${t.sim.thousand}`);
   const padR = 12;
   const padT = 16;
   const padB = 34;
@@ -206,10 +215,11 @@ function Chart({ f }: { f: Forecast }) {
   const gap = f.frozenFrom ?? f.firstGapDay;
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label={`${t.sim.title}`}>
+    <div ref={box} className="chart-box">
+    <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="chart" role="img" aria-label={`${t.sim.title}`}>
       <defs>
         <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="6" stroke="var(--stop)" strokeOpacity="0.28" strokeWidth="2" />
+          <line x1="0" y1="0" x2="0" y2="6" stroke="var(--stop)" strokeOpacity="0.2" strokeWidth="1.5" />
         </pattern>
       </defs>
       <rect x={padL} y={y(0)} width={W - padL - padR} height={Math.max(0, H - padB - y(0))} fill="url(#hatch)" />
@@ -242,11 +252,12 @@ function Chart({ f }: { f: Forecast }) {
       {gap !== null && (
         <g>
           <line x1={x(gap)} x2={x(gap)} y1={padT} y2={H - padB} stroke="var(--stop)" strokeWidth="2" strokeDasharray="0.1 5" strokeLinecap="round" />
-          <text x={Math.min(x(gap) + 6, W - 90)} y={padT + 12} className="axis gap-label num">
+          <text x={Math.min(x(gap) + 6, W - 70)} y={padT + 12} className="axis gap-label num">
             {t.sim.day.replace("{n}", String(gap))}
           </text>
         </g>
       )}
     </svg>
+    </div>
   );
 }

@@ -36,7 +36,7 @@ export function Investigate() {
       <div className="inv-grid">
         <section className="inv-case">
           <p className="label num">
-            {t.inv.episode} · seed {seed}
+            {t.inv.episode} · {t.acc.seed} {seed}
           </p>
           <blockquote className="slab inv-offer" lang="ru">
             {ep.offer.text}
@@ -70,6 +70,7 @@ export function Investigate() {
             {t.inv.evidence}
           </h2>
           <p className="label">{t.inv.markHint}</p>
+          {evidence.length === 0 && <p className="muted ev-empty">{t.inv.emptyEvidence}</p>}
           <ul className="ev-list">
             {evidence.map((e) => {
               const on = marked.has(e.id);
@@ -112,6 +113,7 @@ export function Investigate() {
               <button type="button" className="btn" disabled={verdict === null} onClick={() => setDone(true)}>
                 {t.trainer.checkAnswer}
               </button>
+              {verdict === null && <p className="label action-hint">{t.inv.pickVerdict}</p>}
             </div>
           ) : (
             outcome && (

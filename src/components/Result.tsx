@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
 import { useT } from "../i18n";
 import { DEPOSIT_RATE } from "../lib/features";
-import type { Analysis } from "../lib/engine";
-import { DotBar, Icon, VerdictGlyph } from "./Marks";
+import { dotGroups, type Analysis } from "../lib/engine";
+import { DotBar, GROUP_OPACITY, Icon, VerdictGlyph } from "./Marks";
 
 export function simulateHref(a: Analysis): string {
   const q = new URLSearchParams({ kind: a.kind });
@@ -15,6 +15,15 @@ export function simulateHref(a: Analysis): string {
   return `/simulate?${q.toString()}`;
 }
 
+/** 1 точка, 2 точки, 5 точек. */
+function ruDots(n: number) {
+  const a = n % 10;
+  const b = n % 100;
+  if (a === 1 && b !== 11) return "точка";
+  if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return "точки";
+  return "точек";
+}
+
 const fmtPct = (x: number) => `${Math.round(x * 100).toLocaleString("ru-RU")}%`;
 
 /** Everything below the verdict: reasons, facts, actions, where to report. */
@@ -22,6 +31,7 @@ export function ResultDetails({ a, aiUsed }: { a: Analysis; aiUsed: boolean }) {
   const { t, lang } = useT();
   const todo = t.todo[a.kind];
   const showSim = a.kind !== "phishing";
+  const groups = dotGroups(a);
 
   return (
     <div className={`details v-${a.verdict}`}>
@@ -36,13 +46,16 @@ export function ResultDetails({ a, aiUsed }: { a: Analysis; aiUsed: boolean }) {
           <p className="muted">{t.result.noReasons}</p>
         ) : (
           <ol className="reasons">
-            {a.reasons.map((h) => (
+            {a.reasons.map((h, i) => (
               <li key={h.feature.id} className="reason">
                 <div className="reason-top">
                   <h3 className="reason-title">{h.feature.label[lang]}</h3>
-                  <span className="reason-pts num">+{h.contribution.toFixed(1)}</span>
+                  <span className="reason-pts num" title={`logit +${h.contribution.toFixed(1)}`}>
+                    <span className="swatch" style={{ opacity: GROUP_OPACITY[i] }} aria-hidden="true" />
+                    {groups[i] ?? 0} {lang === "ru" ? ruDots(groups[i] ?? 0) : t.result.dots}
+                  </span>
                 </div>
-                <DotBar value={h.contribution} />
+                <DotBar value={groups[i] ?? 0} max={100} dots={20} opacity={GROUP_OPACITY[i]} />
                 <p className="reason-why">{h.feature.why[lang]}</p>
                 {h.evidence ? (
                   <p className="quote">
@@ -54,6 +67,12 @@ export function ResultDetails({ a, aiUsed }: { a: Analysis; aiUsed: boolean }) {
               </li>
             ))}
           </ol>
+        )}
+        {groups.length > 0 && a.score - groups.reduce((s, n) => s + n, 0) > 0 && (
+          <p className="label rest-note">
+            <span className="swatch rest" aria-hidden="true" />
+            {t.result.rest.replace("{n}", String(a.score - groups.reduce((s, n) => s + n, 0)))}
+          </p>
         )}
 
         {(a.rate || a.complaints.length > 0) && (
@@ -97,7 +116,7 @@ export function ResultDetails({ a, aiUsed }: { a: Analysis; aiUsed: boolean }) {
             <ul>
               {a.calming.map((h) => (
                 <li key={h.feature.id}>
-                  <span className="num calm-pts">{h.contribution.toFixed(1)}</span> {h.feature.label[lang]}
+                  <span className="calm-pts" aria-hidden="true" /> {h.feature.label[lang]}
                 </li>
               ))}
             </ul>

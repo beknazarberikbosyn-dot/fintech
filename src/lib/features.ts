@@ -46,7 +46,7 @@ export const FEATURES: Feature[] = [
       en: "Asks to rent your card",
     },
     why: {
-      ru: "Чужие деньги пойдут через вашу карту. Это дропперство: отвечать перед законом будете вы, а не тот, кто пишет.",
+      ru: "Чужие деньги пойдут через твою карту. Это дропперство: отвечать перед законом будешь ты, а не тот, кто пишет.",
       kk: "Бөтен ақша сенің картаң арқылы өтеді. Бұл — дропперлік: заң алдында жауапты сен боласың, жазып отырған адам емес.",
       en: "Someone else's money will move through your card. That is money muling, and you, not the sender, carry the legal liability.",
     },
@@ -68,7 +68,7 @@ export const FEATURES: Feature[] = [
       en: "Asks for an SMS code",
     },
     why: {
-      ru: "Код из SMS подтверждает операцию в банке. Тот, кто его знает, распоряжается вашими деньгами. Банк никогда его не спрашивает.",
+      ru: "Код из SMS подтверждает операцию в банке. Тот, кто его знает, распоряжается твоими деньгами. Банк никогда его не спрашивает.",
       kk: "SMS коды банктегі операцияны растайды. Кодты білген адам ақшаңды басқарады. Банк оны ешқашан сұрамайды.",
       en: "An SMS code confirms a bank operation. Whoever has it controls your money. A bank never asks for it.",
     },
@@ -90,7 +90,7 @@ export const FEATURES: Feature[] = [
       en: "Receive a transfer and pass it on",
     },
     why: {
-      ru: "Так отмывают украденные деньги. Банк заблокирует вашу карту, а следствие начнёт с вас.",
+      ru: "Так отмывают украденные деньги. Банк заблокирует твою карту, а следствие начнёт с тебя.",
       kk: "Ұрланған ақша осылай жылыстатылады. Банк картаңды бұғаттайды, ал тергеу сенен басталады.",
       en: "This is how stolen money is laundered. The bank blocks your card, and the investigation starts with you.",
     },
@@ -110,7 +110,7 @@ export const FEATURES: Feature[] = [
       en: "Asks to install an app or share your screen",
     },
     why: {
-      ru: "Через удалённый доступ видят коды и сами входят в ваш банк.",
+      ru: "Через удалённый доступ видят коды и сами входят в твой банк.",
       kk: "Қашықтан кіру арқылы кодтарды көріп, банкіңе өздері кіреді.",
       en: "Remote access lets them see codes and log into your bank themselves.",
     },
@@ -131,7 +131,7 @@ export const FEATURES: Feature[] = [
       en: "Pretends to be a bank or the police",
     },
     why: {
-      ru: "Настоящий банк не пишет в мессенджер и не торопит. Положите трубку и позвоните по номеру с обратной стороны карты.",
+      ru: "Настоящий банк не пишет в мессенджер и не торопит. Положи трубку и позвони по номеру с обратной стороны карты.",
       kk: "Нағыз банк мессенджерге жазбайды және асықтырмайды. Картаның артындағы нөмірге өзің хабарлас.",
       en: "A real bank does not text you in a messenger or rush you. Hang up and call the number on the back of your card.",
     },
@@ -151,7 +151,7 @@ export const FEATURES: Feature[] = [
       en: "Asks for ID or card details",
     },
     why: {
-      ru: "По фото удостоверения оформляют займы и счета на ваше имя.",
+      ru: "По фото удостоверения оформляют займы и счета на твоё имя.",
       kk: "Куәліктің суреті арқылы сенің атыңа несие мен шот ашады.",
       en: "A photo of your ID is enough to open loans and accounts in your name.",
     },
@@ -171,7 +171,7 @@ export const FEATURES: Feature[] = [
       en: "Asks for card number and CVV",
     },
     why: {
-      ru: "С номером, сроком и CVV можно платить вашей картой в интернете без вас.",
+      ru: "С номером, сроком и CVV можно платить твоей картой в интернете без тебя.",
       kk: "Нөмір, мерзім және CVV болса, картаңмен интернетте сенсіз төлей алады.",
       en: "With the number, expiry and CVV anyone can pay online with your card.",
     },
@@ -191,7 +191,7 @@ export const FEATURES: Feature[] = [
       en: "\"You won a prize\"",
     },
     why: {
-      ru: "Вы не участвовали в розыгрыше, а приз требует ваших данных. Магазины так не делают.",
+      ru: "Ты не участвовал в розыгрыше, а приз требует твоих данных. Магазины так не делают.",
       kk: "Ұтысқа қатыспадың, ал жүлде сенің деректеріңді талап етеді. Дүкендер олай істемейді.",
       en: "You never entered a draw, yet the prize needs your data. Real shops don't do this.",
     },
@@ -270,7 +270,7 @@ export const FEATURES: Feature[] = [
       en: "Wants you to pay first",
     },
     why: {
-      ru: "Работодатель платит вам, а не вы ему. Взнос «за доступ» — самый частый способ забрать деньги.",
+      ru: "Работодатель платит тебе, а не ты ему. Взнос «за доступ» — самый частый способ забрать деньги.",
       kk: "Жұмыс беруші саған төлейді, сен оған емес. «Кіру үшін» жарна — ақшаны алудың ең жиі тәсілі.",
       en: "An employer pays you, not the other way round. An \"access fee\" is the most common way to take your money.",
     },
@@ -289,7 +289,7 @@ export const FEATURES: Feature[] = [
       en: "Rushes you",
     },
     why: {
-      ru: "Спешка нужна, чтобы вы не успели проверить. Честное предложение подождёт до завтра.",
+      ru: "Спешка нужна, чтобы ты не успел проверить. Честное предложение подождёт до завтра.",
       kk: "Асықтыру тексеруге уақыт қалдырмау үшін керек. Адал ұсыныс ертеңге дейін күтеді.",
       en: "Pressure is there so you don't check. An honest offer will still be there tomorrow.",
     },
@@ -308,7 +308,7 @@ export const FEATURES: Feature[] = [
       en: "Asks you to keep it secret",
     },
     why: {
-      ru: "Тайна нужна тому, кто боится проверки. Покажите сообщение взрослому, которому доверяете.",
+      ru: "Тайна нужна тому, кто боится проверки. Покажи сообщение взрослому, которому доверяешь.",
       kk: "Құпия тексеруден қорқатын адамға керек. Хабарламаны сенетін үлкен адамға көрсет.",
       en: "Only someone afraid of a check needs secrecy. Show the message to an adult you trust.",
     },
@@ -347,7 +347,7 @@ export const FEATURES: Feature[] = [
       en: "\"Easy money, no experience\"",
     },
     why: {
-      ru: "Большие деньги за простое действие означают, что платят не за работу, а за риск, который ляжет на вас.",
+      ru: "Большие деньги за простое действие означают, что платят не за работу, а за риск, который ляжет на тебя.",
       kk: "Қарапайым іс үшін көп ақша — жұмыс үшін емес, саған түсетін тәуекел үшін төлем.",
       en: "Big money for a trivial task means you are paid for a risk that will land on you, not for work.",
     },
@@ -404,7 +404,7 @@ export const FEATURES: Feature[] = [
       en: "\"Loan with no checks, everyone approved\"",
     },
     why: {
-      ru: "Без проверки дают тем, кто потом переплачивает. Смотрите не на ежедневный платёж, а на итоговую сумму.",
+      ru: "Без проверки дают тем, кто потом переплачивает. Смотри не на ежедневный платёж, а на итоговую сумму.",
       kk: "Тексерусіз беретіндер кейін артық төлетеді. Күнделікті төлемге емес, жалпы сомаға қара.",
       en: "No checks means the lender earns on your overpayment. Look at the total, not the daily payment.",
     },
@@ -456,7 +456,7 @@ export const FEATURES: Feature[] = [
       en: "Names a licensed bank or licence",
     },
     why: {
-      ru: "Лицензиат АРРФР отвечает перед регулятором. Но проверьте, что пишет сам банк, а не человек от его имени.",
+      ru: "Лицензиат АРРФР отвечает перед регулятором. Но проверь, что пишет сам банк, а не человек от его имени.",
       kk: "АРРФР лицензиаты реттеушіге жауап береді. Бірақ жазып тұрған банктің өзі екенін тексер.",
       en: "A licensed institution answers to the regulator. Still check that it is the bank itself writing, not someone using its name.",
     },
@@ -476,7 +476,7 @@ export const FEATURES: Feature[] = [
       en: "Official interest-free installment",
     },
     why: {
-      ru: "Рассрочка 0-0-12 в приложении банка законна. Проверьте только, потянете ли платёж каждый месяц.",
+      ru: "Рассрочка 0-0-12 в приложении банка законна. Проверь только, потянешь ли платёж каждый месяц.",
       kk: "Банк қосымшасындағы 0-0-12 бөліп төлеу заңды. Тек ай сайынғы төлемді көтере алатыныңды тексер.",
       en: "A 0-0-12 installment in a bank app is legal. Just check you can afford the monthly payment.",
     },
