@@ -13,6 +13,7 @@ import {
   type OfferKind,
 } from "../lib/budget";
 import { load, save } from "../lib/store";
+import { formatAnnual, GESV_CAP, installmentAnnualRate, loanAnnualRate } from "../lib/irr";
 
 const tenge = (n: number) => `${Math.round(n).toLocaleString("ru-RU").replace(/\s/g, "\u00a0")}\u00a0₸`;
 
@@ -65,6 +66,14 @@ export function Simulate() {
     </div>
   );
 
+  // Real annual rate: installment markup or microloan, on one scale.
+  const realRate =
+    offer.kind === "installment"
+      ? installmentAnnualRate(offer.price, offer.months, offer.markup)
+      : offer.kind === "microloan"
+        ? loanAnnualRate(offer.principal, offer.principal * (1 + offer.dailyRate * offer.days), offer.days)
+        : null;
+
   const verdictTone = f.firstGapDay !== null ? "stop" : f.minBalance < b.dailySpend * 3 ? "check" : "safe";
 
   return (
@@ -86,6 +95,23 @@ export function Simulate() {
             )}
           </p>
           {f.frozenFrom !== null && <p className="muted sim-note">{t.sim.frozenNote}</p>}
+          {realRate !== null && (
+            <p className={"irr " + (realRate > GESV_CAP && offer.kind === "microloan" ? "v-stop" : "")}>
+              <span className="label">{t.sim.irr}</span>
+              <strong className="num">
+                {formatAnnual(realRate)} {realRate > 0 ? t.sim.irrYear : ""}
+              </strong>
+              <span className="muted">
+                {realRate === 0
+                  ? t.sim.irrZero
+                  : offer.kind === "microloan"
+                    ? realRate > GESV_CAP
+                      ? t.sim.irrOver
+                      : t.sim.irrOk
+                    : ""}
+              </span>
+            </p>
+          )}
           <dl className="sim-stats">
             <div>
               <dt className="label">{t.sim.min}</dt>

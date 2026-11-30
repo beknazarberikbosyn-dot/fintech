@@ -116,6 +116,8 @@ function firstMatch(f: Feature, text: string): string | undefined {
 export type AnalyzeOptions = {
   /** Features found by the LLM extractor (ids from LLM_FEATURE_IDS). */
   aiFeatures?: string[];
+  /** id → verified quote, shown as evidence. */
+  aiQuotes?: Record<string, string>;
 };
 
 export function analyze(text: string, opts: AnalyzeOptions = {}): Analysis {
@@ -171,7 +173,7 @@ export function analyze(text: string, opts: AnalyzeOptions = {}): Analysis {
     const f = FEATURE_BY_ID[id];
     if (!f || seen.has(id)) continue;
     const w = f.weight !== 0 ? f.weight * 0.85 : 1.6; // AI evidence is slightly discounted
-    hits.push({ feature: f, contribution: w, source: "ai" });
+    hits.push({ feature: f, contribution: w, evidence: opts.aiQuotes?.[id], source: "ai" });
     seen.add(id);
   }
 

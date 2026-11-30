@@ -27,7 +27,7 @@ function ruDots(n: number) {
 const fmtPct = (x: number) => `${Math.round(x * 100).toLocaleString("ru-RU")}%`;
 
 /** Everything below the verdict: reasons, facts, actions, where to report. */
-export function ResultDetails({ a, aiUsed }: { a: Analysis; aiUsed: boolean }) {
+export function ResultDetails({ a, aiUsed, ai }: { a: Analysis; aiUsed: boolean; ai?: { claimed: number; kept: number; passes: 1 | 2 } | null }) {
   const { t, lang } = useT();
   const todo = t.todo[a.kind];
   const showSim = a.kind !== "phishing";
@@ -161,6 +161,12 @@ export function ResultDetails({ a, aiUsed }: { a: Analysis; aiUsed: boolean }) {
           </Link>
         )}
         <p className="ai-note label">{aiUsed ? t.check.aiOn : t.check.aiOff}</p>
+        {ai && (
+          <p className="ai-note label">
+            {t.check.aiChecked.replace("{n}", String(ai.claimed)).replace("{m}", String(ai.kept))}
+            {ai.passes === 2 && ` ${t.check.aiSecond}`}
+          </p>
+        )}
       </section>
     </div>
   );

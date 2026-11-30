@@ -21,6 +21,7 @@ export function Check() {
   const [image, setImage] = useState<{ data: string; mediaType: string; name: string } | null>(null);
   const [result, setResult] = useState<Analysis | null>(null);
   const [aiUsed, setAiUsed] = useState(false);
+  const [aiInfo, setAiInfo] = useState<{ claimed: number; kept: number; passes: 1 | 2 } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [runId, setRunId] = useState(0);
@@ -45,6 +46,7 @@ export function Check() {
     if (source.trim()) {
       setResult(analyze(source));
       setAiUsed(false);
+      setAiInfo(null);
       setRunId((n) => n + 1);
       requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }));
     } else {
@@ -60,8 +62,9 @@ export function Check() {
     if (ai) {
       const merged = source.trim() ? source : ai.transcript;
       if (!source.trim()) setText(ai.transcript);
-      setResult(analyze(merged, { aiFeatures: ai.features }));
+      setResult(analyze(merged, { aiFeatures: ai.features, aiQuotes: ai.quotes }));
       setAiUsed(true);
+      setAiInfo({ claimed: ai.claimed, kept: ai.features.length, passes: ai.passes });
       setRunId((n) => n + 1);
       requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }));
     } else if (!source.trim()) {
@@ -187,7 +190,7 @@ export function Check() {
         </section>
       </div>
 
-      {result && <ResultDetails a={result} aiUsed={aiUsed} />}
+      {result && <ResultDetails a={result} aiUsed={aiUsed} ai={aiInfo} />}
     </div>
   );
 }

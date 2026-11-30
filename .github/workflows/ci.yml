@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Types
+        run: npx tsc -b
+      - name: Unit tests
+        run: npm test
+      - name: Honest evaluation (200 synthetic offers, thresholds in the unit tests)
+        run: npm run eval
+      - name: Build
+        run: npm run build

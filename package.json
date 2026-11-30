@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
-    "eval": "esbuild scripts/eval.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/saq-eval.mjs && node node_modules/.cache/saq-eval.mjs"
+    "eval": "esbuild scripts/eval.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/saq-eval.mjs && node node_modules/.cache/saq-eval.mjs",
+    "test": "vitest run",
+    "check": "tsc -b && vitest run && npm run eval"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -24,6 +26,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "^5.6.3",
-    "vite": "^5.4.11"
+    "vite": "^5.4.11",
+    "vitest": "^2.1.9"
   }
 }

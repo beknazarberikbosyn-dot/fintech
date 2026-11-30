@@ -3,7 +3,17 @@
 // without it (or offline) Saq silently stays on rules.
 import type { Lang } from "./features";
 
-export type AiResult = { transcript: string; features: string[]; summary: string };
+export type AiResult = {
+  transcript: string;
+  /** Feature ids whose quote the server verified against the text. */
+  features: string[];
+  /** id → the exact words that prove it. */
+  quotes: Record<string, string>;
+  summary: string;
+  /** How many findings the model claimed, before the quote check. */
+  claimed: number;
+  passes: 1 | 2;
+};
 
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "";
 
