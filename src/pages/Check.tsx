@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { EXAMPLES, useT } from "../i18n";
 import { analyze, dotGroups, type Analysis } from "../lib/engine";
 import { aiExtract, fileToBase64 } from "../lib/ai";
+import { ocrImage } from "../lib/ocr";
+import { ocrAgreement } from "../lib/verify";
 import { DotField, Icon } from "../components/Marks";
 import { ResultDetails, VerdictLine } from "../components/Result";
 
@@ -21,7 +23,11 @@ export function Check() {
   const [image, setImage] = useState<{ data: string; mediaType: string; name: string } | null>(null);
   const [result, setResult] = useState<Analysis | null>(null);
   const [aiUsed, setAiUsed] = useState(false);
-  const [aiInfo, setAiInfo] = useState<{ claimed: number; kept: number; passes: 1 | 2 } | null>(null);
+  const [aiInfo, setAiInfo] = useState<{ claimed: number; kept: number; passes: 0 | 1 | 2 } | null>(null);
+  /** The text in the box came from a screenshot and the user has not edited it yet. */
+  const [shot, setShot] = useState<{ unreadable: boolean; ocrConfirmed: number | null } | null>(null);
+  /** On-device OCR of the attached screenshot, started when the file is picked. */
+  const ocrRef = useRef<Promise<string | null> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [runId, setRunId] = useState(0);
@@ -47,6 +53,7 @@ export function Check() {
       setResult(analyze(source));
       setAiUsed(false);
       setAiInfo(null);
+      setShot(null);
       setRunId((n) => n + 1);
       requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }));
     } else {
@@ -59,16 +66,45 @@ export function Check() {
     const ai = await aiExtract({ text: source || undefined, image: img ? { data: img.data, mediaType: img.mediaType } : undefined }, lang, ctrl.signal);
     if (ctrl.signal.aborted) return;
     setBusy(false);
+    const typed = source.trim();
+    if (ai && ai.status === "unreadable") {
+      // The transcription failed the quality check: no AI findings, say so.
+      setShot({ unreadable: true, ocrConfirmed: null });
+      if (!typed) setResult(null);
+      return;
+    }
     if (ai) {
-      const merged = source.trim() ? source : ai.transcript;
-      if (!source.trim()) setText(ai.transcript);
-      setResult(analyze(merged, { aiFeatures: ai.features, aiQuotes: ai.quotes }));
+      // Quotes found only in the screenshot transcription: did the on-device OCR read them too?
+      const ocrText = img ? await (ocrRef.current ?? Promise.resolve(null)) : null;
+      if (ctrl.signal.aborted) return;
+      const evidence = ai.evidence.map((e) => ({
+        ...e,
+        ocrConfirmed: e.origin === "screenshot" && ocrText ? ocrAgreement(e.quote, ocrText) : false,
+      }));
+      const merged = typed ? source : ai.transcript;
+      if (!typed) setText(ai.transcript);
+      setResult(analyze(merged, { aiEvidence: evidence, textOrigin: typed ? "user_text" : "screenshot" }));
       setAiUsed(true);
-      setAiInfo({ claimed: ai.claimed, kept: ai.features.length, passes: ai.passes });
+      setAiInfo({ claimed: ai.claimed, kept: ai.evidence.length, passes: ai.passes });
+      setShot(
+        img
+          ? { unreadable: false, ocrConfirmed: ocrText ? evidence.filter((e) => e.ocrConfirmed).length : null }
+          : null,
+      );
       setRunId((n) => n + 1);
       requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }));
-    } else if (!source.trim()) {
-      setError(t.check.screenshotHint);
+    } else if (!typed) {
+      // No AI (offline, no server): fall back to on-device OCR + rules, if the browser can read images.
+      const ocrText = img ? await (ocrRef.current ?? Promise.resolve(null)) : null;
+      if (ctrl.signal.aborted) return;
+      if (ocrText) {
+        setText(ocrText);
+        setResult(analyze(ocrText, { textOrigin: "screenshot" }));
+        setShot({ unreadable: false, ocrConfirmed: null });
+        setRunId((n) => n + 1);
+      } else {
+        setError(t.check.screenshotHint);
+      }
     }
   }
 
@@ -83,6 +119,7 @@ export function Check() {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
+    ocrRef.current = ocrImage(f);
     const img = { ...(await fileToBase64(f)), name: f.name };
     setImage(img);
     setExample(null);
@@ -115,6 +152,7 @@ export function Check() {
               onChange={(e) => {
                 setText(e.target.value);
                 setExample(null);
+                setShot(null);
               }}
               placeholder={t.check.placeholder}
               rows={5}
@@ -125,7 +163,15 @@ export function Check() {
             {image && (
               <p className="attached label">
                 <Icon name="image" size={16} /> {image.name}
-                <button type="button" className="link-btn" onClick={() => setImage(null)} aria-label="×">
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => {
+                    setImage(null);
+                    ocrRef.current = null;
+                  }}
+                  aria-label="×"
+                >
                   ×
                 </button>
               </p>
@@ -141,6 +187,12 @@ export function Check() {
               </button>
             </div>
           </form>
+          {shot && (
+            <p className="label note" role="status">
+              {shot.unreadable ? t.check.shotUnreadable : t.check.shotRead}
+              {shot.ocrConfirmed !== null && !shot.unreadable && ` ${t.check.ocrConfirmed.replace("{n}", String(shot.ocrConfirmed))}`}
+            </p>
+          )}
           {error && (
             <p className="form-error" role="alert">
               {error}
