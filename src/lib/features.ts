@@ -1,19 +1,83 @@
 // Saq risk features.
-// Each feature is a weight in logit space: score = 100 · σ(BIAS + Σ wᵢ·xᵢ).
-// This is a hand-weighted logistic regression: every point of the score can be
-// traced back to one feature, which is what the "why" card shows.
+// Each feature is a weight in logit space: index = 100 · σ(BIAS + Σ contributions).
+// The weights are set by hand, not fitted on labelled data, so the result is a
+// RISK INDEX, not a probability of fraud (see CALIBRATION in engine.ts).
+// Every point of the index can be traced back to one feature, which is what
+// the "why" card shows.
+//
 // Patterns cover Russian, Kazakh and English (and the usual RU/KZ mix in DMs).
+// They run on normalizeForMatch(text): lower case, ё → е, Latin look-alike
+// letters inside Cyrillic words fixed. Write patterns in lower case with е, not ё.
 
 export type Lang = "ru" | "kk" | "en";
 export type L10n = Record<Lang, string>;
 
 export type SchemeKind = "dropper" | "pyramid" | "loan" | "phishing" | "job" | "honest";
 
+/**
+ * Features in one category describe the same underlying risk. The strongest
+ * one counts in full; every further one in the same category adds only a
+ * share (GROUP_DECAY), so the same risk said twice is not counted twice.
+ */
+export type Category =
+  | "account_handover" // your card / account / transfers used by someone else
+  | "credential_theft" // codes, card details, links that steal access
+  | "remote_control" // remote access to your device
+  | "money_diversion" // "move your money to a safe account"
+  | "identity_data" // ID photos, IIN
+  | "fake_documents"
+  | "refund_trick"
+  | "authority" // pretends to be a bank / police, or claims a partnership
+  | "prize_lure"
+  | "unrealistic_return"
+  | "pyramid_structure"
+  | "upfront_payment"
+  | "urgency"
+  | "secrecy"
+  | "payment_channel"
+  | "contact_channel"
+  | "job_lure"
+  | "risky_asset"
+  | "loan_marketing"
+  | "loan_cost"
+  | "complaints"
+  | "bank_reference" // a bank is named: context only, never lowers the risk
+  | "legitimacy" // signs of a real, regulated offer
+  | "interaction"; // a combination of independent signals
+
+/**
+ * strong   — enough on its own to stop (hand over the card, the SMS code…);
+ * moderate — a real warning sign that needs one more signal to reach "Stop";
+ * weak     — common in honest offers too (urgency, Telegram, crypto). Their
+ *            total is capped (WEAK_CAP), so a pile of them cannot reach "Stop".
+ */
+export type Strength = "strong" | "moderate" | "weak";
+
 export type Feature = {
   id: string;
+  /** Base weight in logit space. 0 = computed in engine.ts or context only. */
   weight: number;
   /** Which scheme this feature points to (for next-step advice). */
   kind?: SchemeKind;
+  category: Category;
+  strength: Strength;
+  /**
+   * How specific the local patterns are, 0–1: our judgement of how often a
+   * match really means this signal. A team estimate checked on the test
+   * sets in __tests__, NOT a measured precision on real data.
+   */
+  reliability: number;
+  /**
+   * The same words appear in warnings ("never tell anyone the SMS code",
+   * "no entry fee"). A match governed by a negation is not counted.
+   */
+  negatable?: boolean;
+  /**
+   * Skip a match whose sentence matches this: the same words mean something
+   * else there ("никому не говорите код" is a bank's security warning, not
+   * a request to keep a deal secret).
+   */
+  exceptIn?: RegExp;
   patterns: RegExp[];
   label: L10n;
   /** Plain-language reason shown in the XAI card. */
@@ -22,6 +86,13 @@ export type Feature = {
 
 export const BIAS = -3.0;
 
+/** Share of its weight that a second, third… feature of the same category adds. */
+export const GROUP_DECAY = 0.35;
+/** Max total logit from weak features (≈ index 27 on their own, below "Check more"). */
+export const WEAK_CAP = 2.0;
+/** Max total logit that signs of legitimacy can take off. */
+export const CALM_CAP = 2.0;
+
 /** Reference return of a regular tenge deposit, used to compare promises. */
 export const DEPOSIT_RATE = 0.16;
 /** Legal cap on the annual effective rate (GESV) for microloans in RK. */
@@ -29,16 +100,27 @@ export const GESV_CAP = 0.56;
 
 const re = (s: string) => new RegExp(s, "iu");
 
+/** Kazakhstan banks and lenders people name in offers (lower case, normalized). */
+export const BANK_NAMES =
+  "kaspi\\s*bank|kaspi\\.kz|каспи\\s*банк|halyk|халык|freedom\\s*bank|фридом\\s*банк|jusan|жусан|bcc|банк\\s+центркредит|forte\\s*bank|форте\\s*банк|home\\s*credit|хоум\\s*кредит|otbasy|отбасы|bereke|береке|eurasian\\s*bank|евразийск\\p{L}*\\s+банк";
+
 export const FEATURES: Feature[] = [
+  // ── Account handover: the dropper family ─────────────────────────────────
   {
     id: "card_rent",
-    weight: 3.9,
+    weight: 4.0,
     kind: "dropper",
+    category: "account_handover",
+    strength: "strong",
+    reliability: 0.95,
+    negatable: true,
     patterns: [
-      re("(аренд\\p{L}*|сда(й|ть|ёшь)|передай|передать|одолж\\p{L}*|продай|продать)\\s+(\\S+\\s+){0,3}карт"),
-      re("карт\\p{L}*\\s+(\\S+\\s+){0,2}(в\\s+аренду|на\\s+время|на\\s+недел)"),
-      re("карта(ң|ны|сын)\\p{L}*\\s+(\\S+\\s+){0,2}(жалға|бер|сат)"),
-      re("(rent|lend|sell)\\s+(\\S+\\s+){0,2}(bank\\s+)?card"),
+      re("(аренд\\p{L}*|сда(й|ть|ешь|йте)|переда\\p{L}*|одолж\\p{L}*|прода(й|ть|йте)|отда(й|ть|йте)|дай|дайте)\\s+((?!номер|реквизит|данн)\\S+\\s+){0,3}(карт|карточк|пластик)"),
+      re("(карт|карточк|пластик)\\p{L}*\\s+(\\S+\\s+){0,2}(в\\s+аренду|на\\s+время|на\\s+недел|на\\s+пару\\s+дней|на\\s+\\d+\\s+(дн|недел))"),
+      re("(нужн\\p{L}*|возьму|арендую)\\s+(тво\\p{L}*\\s+|ваш\\p{L}*\\s+|сво\\p{L}*\\s+)?(карт|карточк|пластик)\\p{L}*\\s+(\\S+\\s+){0,1}на\\s+(время|недел|пару|несколько|\\d+|пять|три|два|день|дн|месяц)"),
+      re("(карта|карточка)(ң|ны|сын|ңды|ңызды|ңыз)\\p{L}*\\s+(\\S+\\s+){0,2}(жалға|бер|сат|уақытша)"),
+      re("(rent|lend|sell|give)\\s+(\\S+\\s+){0,2}(bank\\s+)?card"),
+      re("(need|use|borrow)\\s+your\\s+(bank\\s+)?card"),
     ],
     label: {
       ru: "Просят карту в аренду",
@@ -52,15 +134,89 @@ export const FEATURES: Feature[] = [
     },
   },
   {
+    id: "account_access",
+    weight: 3.9,
+    kind: "dropper",
+    category: "account_handover",
+    strength: "strong",
+    reliability: 0.95,
+    negatable: true,
+    patterns: [
+      re("(дай|дайте|переда\\p{L}*|предостав\\p{L}*|скинь|скиньте|отправь|отдай|нужен|нужны)\\s+(\\S+\\s+){0,2}(доступ|логин|пароль)\\p{L}*"),
+      re("(логин|пароль)\\p{L}*\\s+(и\\s+пароль\\s+)?(\\S+\\s+){0,2}(от\\s+)?(каспи|kaspi|халык|halyk|банк\\p{L}*|приложени\\p{L}*\\s+банк|личн\\p{L}*\\s+кабинет)"),
+      re("(зайд|войд|войти|зайти|захожу|зайду)\\p{L}*\\s+(\\S+\\s+){0,2}(в|через)\\s+(тво\\p{L}*|ваш\\p{L}*)\\s+(каспи|kaspi|банк|приложени|аккаунт|кабинет)"),
+      re("(открой|откройте|оформи|оформите|заведи|заведите)\\s+(\\S+\\s+){0,3}(сч[её]т|карт\\p{L}*|ип)\\s+(\\S+\\s+){0,4}(отда|переда|прода)\\p{L}*"),
+      re("(логин|құпия\\s*сөз)\\p{L}*\\s+(\\S+\\s+){0,2}(бер|жібер|айт)"),
+      re("шот\\p{L}*\\s+аш\\p{L}*\\s+(\\S+\\s+){0,3}(бер|сат)"),
+      re("(give|share|send)\\s+(\\S+\\s+){0,2}(login|password|access\\s+to\\s+your)"),
+      re("(open|register)\\s+(\\S+\\s+){0,3}account\\s+(\\S+\\s+){0,3}(give|hand|sell)"),
+    ],
+    label: {
+      ru: "Просят доступ к счёту или открыть счёт для них",
+      kk: "Шотқа кіруді не олар үшін шот ашуды сұрайды",
+      en: "Asks for access to your account, or to open one for them",
+    },
+    why: {
+      ru: "Тот, у кого логин от твоего банка, проводит через него чужие деньги. Отвечать за эти переводы будешь ты.",
+      kk: "Банкіңнің логині кімде болса, сол бөтен ақшаны сенің шотың арқылы өткізеді. Жауапты сен боласың.",
+      en: "Whoever has your banking login moves other people's money through it. You answer for those transfers.",
+    },
+  },
+  {
+    id: "transit",
+    weight: 3.9,
+    kind: "dropper",
+    category: "account_handover",
+    strength: "strong",
+    reliability: 0.95,
+    negatable: true,
+    patterns: [
+      re("(прим|получ)\\p{L}*\\s+(\\S+\\s+){0,8}(перев[ео]д|переки|скин|отправ)"),
+      re("(прим|получ)\\p{L}*\\s+(\\S+\\s+){0,6}(карт|сч[её]т)\\p{L}*\\s+(\\S+\\s+){0,6}(перев|переки|отправ|скид|снима|обнал)"),
+      re("(обналич|обнал|снять\\s+налич|снимешь\\s+налич|снимать\\s+налич)"),
+      re("(перев[оеё]д\\p{L}*|переки\\p{L}*)\\s+(\\S+\\s+){0,3}(дальше|на\\s+другую|по\\s+реквизит|другим\\s+людям)"),
+      re("(будут|будет)\\s+(падать|приходить|поступать|капать)\\s+(деньги|переводы|средства)"),
+      re("деньги\\s+(будут\\s+)?(падать|приходить|поступать)\\s+на\\s+(тво|ваш|сво|не[её]|карт)"),
+      re("(\\d+\\s*%|процент)\\p{L}*\\s+(с|от)\\s+(каждого\\s+|каждой\\s+)?(перевод|поступлен|транзакц|суммы)"),
+      re("(перев|перечисл|отправ|скид)\\p{L}*\\s+(\\S+\\s+){0,8}(оставля|оставь|оставишь)\\p{L}*\\s+(\\S+\\s+){0,2}(\\d+\\s*%|процент)"),
+      re("(аударым\\p{L}*\\s+(\\S+\\s+){0,2}қабылда|ақшаны\\s+(\\S+\\s+){0,2}(аудар|шешіп))"),
+      re("әрі\\s+қарай\\s+(аудар|жібер)"),
+      re("(receive|accept)\\s+(\\S+\\s+){0,4}(transfers?|payments?|money)\\s+(\\S+\\s+){0,4}(send|forward|pass)"),
+      re("(money\\s+mule|keep\\s+(a|your)\\s+(\\d+\\s*%|percent|cut))"),
+    ],
+    label: {
+      ru: "Принять перевод и переслать дальше",
+      kk: "Аударымды қабылдап, әрі қарай жіберу",
+      en: "Receive a transfer and pass it on",
+    },
+    why: {
+      ru: "Так отмывают украденные деньги. Банк заблокирует твою карту, а следствие начнёт с тебя.",
+      kk: "Ұрланған ақша осылай жылыстатылады. Банк картаңды бұғаттайды, ал тергеу сенен басталады.",
+      en: "This is how stolen money is laundered. The bank blocks your card, and the investigation starts with you.",
+    },
+  },
+
+  // ── Credential theft and device control ──────────────────────────────────
+  {
     id: "sms_code",
-    weight: 3.8,
+    weight: 4.0,
     kind: "phishing",
+    category: "credential_theft",
+    strength: "strong",
+    reliability: 0.95,
+    negatable: true,
     patterns: [
       re("(код|кода|коды)\\s+(\\S+\\s+){0,2}(смс|sms|сообщени)"),
       re("(смс|sms)[-\\s]?(код|кода)"),
-      re("(продиктуй|скажи|назови|отправь|скинь)\\s+(\\S+\\s+){0,2}код"),
+      re("(продиктуй|скажи|назови|отправь|скинь|пришли|сообщи)\\p{L}*\\s+(\\S+\\s+){0,2}(код|цифры\\s+из)"),
+      re("(код|кода)\\s+(\\S+\\s+){0,1}(подтвержден|котор\\p{L}*\\s+(при|пришел|придет))"),
+      re("(одноразов|проверочн)\\p{L}*\\s+код"),
+      re("цифр\\p{L}*\\s+из\\s+(смс|sms|сообщ)"),
       re("(sms|смс)\\s*-?\\s*кодын"),
-      re("(send|tell|share)\\s+(\\S+\\s+){0,3}(code|otp)"),
+      re("(келген|келетін)\\s+код"),
+      re("код\\p{L}*\\s+(\\S+\\s+){0,1}(айт|жібер)\\p{L}*"),
+      re("(send|tell|share|read)\\s+(\\S+\\s+){0,3}(code|otp)"),
+      re("(verification|confirmation|one[-\\s]time)\\s+code"),
     ],
     label: {
       ru: "Просят код из SMS",
@@ -74,35 +230,79 @@ export const FEATURES: Feature[] = [
     },
   },
   {
-    id: "transit",
-    weight: 3.2,
-    kind: "dropper",
+    id: "card_details",
+    weight: 3.9,
+    kind: "phishing",
+    category: "credential_theft",
+    strength: "strong",
+    reliability: 0.95,
+    negatable: true,
     patterns: [
-      re("(прим(и|ешь|ать)|получ(и|ишь|ать))\\s+(\\S+\\s+){0,8}(перев[её]д|скин|отправ)"),
-      re("(обналич|снять\\s+налич|снимешь\\s+налич)"),
-      re("(перев[оеё]д\\p{L}*|переки\\p{L}*)\\s+(\\S+\\s+){0,3}(дальше|на\\s+другую|по\\s+реквизит)"),
-      re("(аударым\\p{L}*\\s+(\\S+\\s+){0,2}қабылда|ақшаны\\s+(\\S+\\s+){0,2}(аудар|шешіп))"),
-      re("(receive|accept)\\s+(\\S+\\s+){0,3}(transfer|payment)s?\\s+(\\S+\\s+){0,3}(send|forward)"),
+      // The card NUMBER alone is how people receive a salary or a refund, so
+      // it is not a signal by itself; the CVV and the expiry date are.
+      re("(cvv2?|cvc2?|срок\\p{L}*\\s+действия\\s+(\\S+\\s+){0,1}карт|три\\s+цифры\\s+(\\S+\\s+){0,1}(на\\s+)?(обороте|сзади|оборотн)|тр[её]хзначн\\p{L}*\\s+код|данные\\s+(тво\\p{L}*\\s+|ваш\\p{L}*\\s+)?карты)"),
+      re("номер\\p{L}*\\s+карты\\s+(\\S+\\s+){0,4}(срок|cvv|cvc|код)"),
+      re("(карта\\s+деректер|cvv\\s*кодын)"),
+      re("(card\\s+details|expiry\\s+date|security\\s+code\\s+on\\s+the\\s+back)"),
+      re("card\\s+number\\s+(\\S+\\s+){0,4}(cvv|expiry|code)"),
     ],
     label: {
-      ru: "Принять перевод и переслать дальше",
-      kk: "Аударымды қабылдап, әрі қарай жіберу",
-      en: "Receive a transfer and pass it on",
+      ru: "Просят CVV и срок действия карты",
+      kk: "Картаның CVV мен мерзімін сұрайды",
+      en: "Asks for the CVV and expiry date",
     },
     why: {
-      ru: "Так отмывают украденные деньги. Банк заблокирует твою карту, а следствие начнёт с тебя.",
-      kk: "Ұрланған ақша осылай жылыстатылады. Банк картаңды бұғаттайды, ал тергеу сенен басталады.",
-      en: "This is how stolen money is laundered. The bank blocks your card, and the investigation starts with you.",
+      ru: "С номером, сроком и CVV можно платить твоей картой в интернете без тебя.",
+      kk: "Нөмір, мерзім және CVV болса, картаңмен интернетте сенсіз төлей алады.",
+      en: "With the number, expiry and CVV anyone can pay online with your card.",
+    },
+  },
+  {
+    id: "phishing_link",
+    weight: 2.8,
+    kind: "phishing",
+    category: "credential_theft",
+    strength: "moderate",
+    reliability: 0.8,
+    negatable: true,
+    patterns: [
+      re("(перейд|пройд|нажм|жми|открой)\\p{L}*\\s+(\\S+\\s+){0,2}(по\\s+)?ссылк\\p{L}*\\s+(\\S+\\s+){0,6}(введ|укаж|подтверд|авториз|войд|данн|карт)"),
+      re("(подтверд|обнов|верифицир|разблокир)\\p{L}*\\s+(\\S+\\s+){0,2}(данн|карт|аккаунт|сч[её]т)\\p{L}*\\s+(\\S+\\s+){0,3}(по\\s+ссылке|на\\s+сайте)"),
+      re("(kaspi|kaspl|kaspii|halyk|ha1yk|egov|enbek)[-.][a-z0-9-]*\\.(xyz|top|site|online|click|info|icu|shop|live|link|ru|com)"),
+      re("(bit\\.ly|tinyurl\\.com|clck\\.ru|cutt\\.ly|t\\.ly)/"),
+      re("сілтеме\\p{L}*\\s+(\\S+\\s+){0,4}(өт|енгіз|раста)"),
+      re("(click|follow|open)\\s+(\\S+\\s+){0,2}link\\s+(\\S+\\s+){0,5}(enter|confirm|verify|log\\s*in)"),
+      re("verify\\s+your\\s+(account|card)\\s+(\\S+\\s+){0,3}(link|here)"),
+    ],
+    label: {
+      ru: "Ссылка, где просят ввести данные",
+      kk: "Деректерді енгізуді сұрайтын сілтеме",
+      en: "A link that asks for your details",
+    },
+    why: {
+      ru: "Поддельный сайт копирует страницу банка и забирает логин, карту и код. Входи в банк только через его приложение.",
+      kk: "Жалған сайт банк бетін көшіріп, логинді, картаны және кодты алады. Банкке тек оның қосымшасы арқылы кір.",
+      en: "A fake site copies the bank's page and takes your login, card and code. Only sign in through the bank's own app.",
     },
   },
   {
     id: "remote_access",
-    weight: 3.4,
+    weight: 3.9,
     kind: "phishing",
+    category: "remote_control",
+    strength: "strong",
+    reliability: 0.95,
+    negatable: true,
     patterns: [
-      re("(anydesk|teamviewer|rustdesk|quicksupport)"),
-      re("(демонстраци\\p{L}*\\s+экран|покажи\\s+экран|screen\\s*shar)"),
-      re("(установи|скачай|орнат)\\s+(\\S+\\s+){0,3}(приложени|программ|қосымша|apk)"),
+      re("(anydesk|teamviewer|rustdesk|quicksupport|airdroid|anyviewer|ammyy|supremo)"),
+      re("(демонстраци\\p{L}*\\s+экран|покажи\\s+экран|включи\\s+трансляци\\p{L}*\\s+экран|screen\\s*shar)"),
+      // Installing the bank's own app from a store is normal; an .apk file or
+      // a "protection program" sent by a stranger is not.
+      re("(установи|скачай|поставь|орнат)\\p{L}*\\s+(\\S+\\s+){0,3}(apk|файл\\p{L}*\\s+(\\S+\\s+){0,1}(по\\s+ссылке|который)|программ\\p{L}*\\s+(для\\s+)?(удален|защит|поддержк|безопасн))"),
+      re("\\.apk\\b"),
+      re("удал[её]нн\\p{L}*\\s+(доступ|подключени)"),
+      re("экран\\p{L}*\\s+көрсет"),
+      re("(install|download)\\s+(\\S+\\s+){0,3}(apk|remote\\s+(access|support))"),
     ],
     label: {
       ru: "Просят установить программу или показать экран",
@@ -116,14 +316,127 @@ export const FEATURES: Feature[] = [
     },
   },
   {
+    id: "safe_account",
+    weight: 3.9,
+    kind: "phishing",
+    category: "money_diversion",
+    strength: "strong",
+    reliability: 0.95,
+    negatable: true,
+    patterns: [
+      re("(безопасн|резервн|защищенн|специальн|страховочн)\\p{L}*\\s+(\\S+\\s+){0,1}(сч[её]т|ячейк)"),
+      re("(перевед|переве|перечисл)\\p{L}*\\s+(\\S+\\s+){0,4}(чтобы\\s+)?(сохранить|защитить|уберечь|спасти)\\s+(\\S+\\s+){0,1}(деньги|средства|сбережени)"),
+      re("встречн\\p{L}*\\s+(кредит|заявк)"),
+      re("қауіпсіз\\s+шот"),
+      re("(safe|secure|protected)\\s+account"),
+    ],
+    label: {
+      ru: "Просят перевести деньги на «безопасный счёт»",
+      kk: "Ақшаны «қауіпсіз шотқа» аударуды сұрайды",
+      en: "Asks to move your money to a \"safe account\"",
+    },
+    why: {
+      ru: "«Безопасных счетов» не бывает. Ни банк, ни полиция не просят переводить деньги, чтобы их защитить.",
+      kk: "«Қауіпсіз шот» деген болмайды. Банк те, полиция да ақшаны қорғау үшін аударуды сұрамайды.",
+      en: "There is no such thing as a \"safe account\". Neither a bank nor the police ask you to move money to protect it.",
+    },
+  },
+  {
+    id: "docs_request",
+    weight: 1.7,
+    kind: "phishing",
+    category: "identity_data",
+    strength: "moderate",
+    reliability: 0.8,
+    negatable: true,
+    patterns: [
+      re("(фото|скан|селфи|фотограф\\p{L}*)\\s+(\\S+\\s+){0,3}(удостоверени|паспорт|уд\\.?\\s*личн)"),
+      re("(пришли|скинь|отправь|пришлите|отправьте)\\s+(\\S+\\s+){0,2}(удостоверени|паспорт)"),
+      re("(жеке\\s+куәлік|(^|[^а-яеәғқңөұүһі])иин([^а-яеәғқңөұүһі]|$))"),
+      re("(photo|selfie|scan)\\s+(\\S+\\s+){0,2}(id|passport)"),
+    ],
+    label: {
+      ru: "Просят фото документов или ИИН",
+      kk: "Құжаттың суретін не ЖСН сұрайды",
+      en: "Asks for a photo of your ID or your IIN",
+    },
+    why: {
+      ru: "По фото удостоверения оформляют займы и счета на твоё имя.",
+      kk: "Куәліктің суреті арқылы сенің атыңа несие мен шот ашады.",
+      en: "A photo of your ID is enough to open loans and accounts in your name.",
+    },
+  },
+  {
+    id: "fake_docs",
+    weight: 2.0,
+    kind: "loan",
+    category: "fake_documents",
+    strength: "moderate",
+    reliability: 0.85,
+    patterns: [
+      re("(нарису|подделк|подделан|подделыв|липов|фейков|поддельн)\\p{L}*\\s+(\\S+\\s+){0,2}(справк|диплом|документ|выписк|удостоверени)"),
+      re("справк\\p{L}*\\s+о\\s+доход\\p{L}*\\s+(\\S+\\s+){0,3}(сделаем|нарисуем|без\\s+работ|не\\s+нужн\\p{L}*\\s+работ)"),
+      re("(купи|куплю|продам|продаю)\\s+(\\S+\\s+){0,1}(диплом|справк\\p{L}*\\s+о\\s+доход)"),
+      re("(чуж|друг)\\p{L}*\\s+(\\S+\\s+){0,1}(документ|паспорт|удостоверени)\\p{L}*\\s+(\\S+\\s+){0,3}(займ|кредит|оформ)"),
+      re("оформ\\p{L}*\\s+(\\S+\\s+){0,2}(займ|кредит)\\s+на\\s+(тебя|себя|твое\\s+имя)\\s+(\\S+\\s+){0,4}(отда|переда|мне|нам)"),
+      re("жалған\\s+(анықтама|құжат|диплом)"),
+      re("(fake|forged)\\s+(documents?|id|diploma|payslip|bank\\s+statement)"),
+    ],
+    label: {
+      ru: "Предлагают поддельные документы или чужое имя",
+      kk: "Жалған құжат не бөтен атпен рәсімдеуді ұсынады",
+      en: "Offers fake documents or someone else's name",
+    },
+    why: {
+      ru: "Поддельная справка или кредит на чужое имя — это мошенничество, и отвечать будет тот, на кого оформили.",
+      kk: "Жалған анықтама не бөтен атқа несие — алаяқтық, жауапты рәсімделген адам болады.",
+      en: "A forged payslip or a loan in someone else's name is fraud, and the person named on it is liable.",
+    },
+  },
+  {
+    id: "refund_trick",
+    weight: 2.9,
+    kind: "phishing",
+    category: "refund_trick",
+    strength: "moderate",
+    reliability: 0.85,
+    patterns: [
+      re("(ошибочн\\p{L}*|случайн\\p{L}*|по\\s+ошибке)\\s+(\\S+\\s+){0,4}(перев|отправ|скин|пришл)\\p{L}*\\s+(\\S+\\s+){0,10}верн"),
+      re("(для|чтобы)\\s+(получ\\p{L}*|вернуть|возврат\\p{L}*)\\s+(\\S+\\s+){0,4}(компенсац|возврат|выплат|выигрыш|деньг|средств)\\p{L}*\\s+(\\S+\\s+){0,4}(оплат|заплат|перевед|внес)"),
+      re("возврат\\p{L}*\\s+(\\S+\\s+){0,3}(комисси|налог|страхов)\\p{L}*\\s+(\\S+\\s+){0,2}(оплат|заплат)"),
+      re("қателесіп\\s+(\\S+\\s+){0,2}(аудар|жібер)\\p{L}*"),
+      re("өтемақы\\p{L}*\\s+(\\S+\\s+){0,4}(төле|аудар)"),
+      re("(sent|transferred)\\s+(\\S+\\s+){0,3}by\\s+mistake"),
+      re("to\\s+(receive|get)\\s+(your\\s+)?(refund|compensation|prize|winnings)\\s+(\\S+\\s+){0,3}(pay|fee)"),
+    ],
+    label: {
+      ru: "«Верни ошибочный перевод» или «оплати, чтобы получить возврат»",
+      kk: "«Қате аударымды қайтар» не «өтемақы алу үшін төле»",
+      en: "\"Return my mistaken transfer\" or \"pay to get your refund\"",
+    },
+    why: {
+      ru: "Деньги «по ошибке» часто украдены, а возврат на другую карту делает тебя звеном схемы. Возврат делает только банк по заявлению.",
+      kk: "«Қателесіп» келген ақша жиі ұрланған, оны басқа картаға қайтару сені схеманың бөлігіне айналдырады. Қайтаруды тек банк өтініш бойынша жасайды.",
+      en: "Money sent \"by mistake\" is often stolen, and returning it to another card makes you part of the scheme. Only the bank reverses a transfer, on request.",
+    },
+  },
+
+  // ── Authority and lures ──────────────────────────────────────────────────
+  {
     id: "impersonation",
     weight: 1.9,
     kind: "phishing",
+    category: "authority",
+    strength: "moderate",
+    reliability: 0.85,
+    negatable: true,
     patterns: [
-      re("(служб\\p{L}*\\s+безопасност|сотрудник\\s+(\\S+\\s+){0,2}банка|из\\s+нацбанка|национальн\\p{L}*\\s+банк)"),
-      re("(ваш\\p{L}*\\s+(счёт|счет|карт\\p{L}*)\\s+(\\S+\\s+){0,2}(заблокир|взлом|под\\s+угроз))"),
-      re("(қауіпсіздік\\s+қызмет|шотыңыз\\s+бұғатта)"),
-      re("(security\\s+(team|department)|your\\s+account\\s+(is|has\\s+been)\\s+(blocked|compromised))"),
+      re("(служб\\p{L}*\\s+безопасност|отдел\\p{L}*\\s+безопасност|из\\s+нацбанка|национальн\\p{L}*\\s+банк|финмониторинг|следовател\\p{L}*)"),
+      re("(я|это|вас\\s+беспокоит|беспокоит|звонит|пишет)\\s+(\\S+\\s+){0,3}(сотрудник|специалист|менеджер|оператор)\\p{L}*\\s+(\\S+\\s+){0,2}(банк|kaspi|каспи|halyk|халык|полиц|кнб|нацбанк|поддержк)"),
+      re("(я|мы)\\s+из\\s+(kaspi|каспи|halyk|халык|банка|полиции|кнб|прокуратуры)"),
+      re("(ваш\\p{L}*\\s+(сч[её]т|карт\\p{L}*)\\s+(\\S+\\s+){0,2}(заблокир|взлом|под\\s+угроз))"),
+      re("(қауіпсіздік\\s+қызмет|шотыңыз\\s+бұғатта|банк\\p{L}*\\s+қызметкер|полиция\\p{L}*\\s+қызметкер)"),
+      re("(security\\s+(team|department)|your\\s+account\\s+(is|has\\s+been)\\s+(blocked|compromised)|(this\\s+is|calling\\s+from)\\s+(\\S+\\s+){0,3}(bank|police))"),
     ],
     label: {
       ru: "Представляются банком или полицией",
@@ -137,52 +450,40 @@ export const FEATURES: Feature[] = [
     },
   },
   {
-    id: "docs_request",
-    weight: 1.7,
-    kind: "phishing",
+    id: "partner_claim",
+    weight: 0.6,
+    category: "authority",
+    strength: "weak",
+    reliability: 0.75,
     patterns: [
-      re("(фото|скан|селфи)\\s+(\\S+\\s+){0,2}(удостоверени|паспорт)"),
-            re("(жеке\\s+куәлік|(^|[^а-яёәғқңөұүһі])иин([^а-яёәғқңөұүһі]|$))"),
-      re("(photo|selfie)\\s+(\\S+\\s+){0,2}(id|passport)"),
+      re(`(официальн\\p{L}*\\s+)?партн[её]р\\p{L}*\\s+(\\S+\\s+){0,2}(${BANK_NAMES}|банк\\p{L}*|kaspi|каспи)`),
+      re(`(сотруднича\\p{L}*|работа\\p{L}*)\\s+(с|вместе\\s+с)\\s+(${BANK_NAMES}|банк\\p{L}*|kaspi|каспи)`),
+      re("(от\\s+имени|по\\s+поручению)\\s+(банк|kaspi|каспи|halyk|халык|нацбанк|аррфр)"),
+      re("(одобрен\\p{L}*|сертифицир\\p{L}*)\\s+(\\S+\\s+){0,1}(нацбанк|аррфр|kaspi|каспи|halyk|халык)"),
+      re("(kaspi|каспи|halyk|халык|банк)\\p{L}*\\s+серіктес"),
+      re("(official\\s+)?partner\\s+of\\s+(\\S+\\s+){0,1}(kaspi|halyk|bank)|on\\s+behalf\\s+of\\s+(\\S+\\s+)?bank"),
     ],
     label: {
-      ru: "Просят документы или данные карты",
-      kk: "Құжаттарды не карта деректерін сұрайды",
-      en: "Asks for ID or card details",
+      ru: "Называют себя партнёром банка",
+      kk: "Өзін банктің серіктесі деп атайды",
+      en: "Claims to partner with a bank",
     },
     why: {
-      ru: "По фото удостоверения оформляют займы и счета на твоё имя.",
-      kk: "Куәліктің суреті арқылы сенің атыңа несие мен шот ашады.",
-      en: "A photo of your ID is enough to open loans and accounts in your name.",
-    },
-  },
-  {
-    id: "card_details",
-    weight: 3.2,
-    kind: "phishing",
-    patterns: [
-      re("(cvv|cvc|срок\\s+действия|данные\\s+карты|номер\\s+карты|тр[её]хзначн\\p{L}*\\s+код)"),
-      re("(карта\\s+деректер|cvv\\s*кодын)"),
-      re("(card\\s+(number|details)|expiry\\s+date)"),
-    ],
-    label: {
-      ru: "Просят номер карты и CVV",
-      kk: "Карта нөмірі мен CVV сұрайды",
-      en: "Asks for card number and CVV",
-    },
-    why: {
-      ru: "С номером, сроком и CVV можно платить твоей картой в интернете без тебя.",
-      kk: "Нөмір, мерзім және CVV болса, картаңмен интернетте сенсіз төлей алады.",
-      en: "With the number, expiry and CVV anyone can pay online with your card.",
+      ru: "Слово «партнёр» ничего не доказывает: схемы часто прикрываются именем банка. Спроси у самого банка по номеру с карты.",
+      kk: "«Серіктес» деген сөз ештеңені дәлелдемейді: схемалар банк атын жиі жамылады. Банктің өзінен картадағы нөмір арқылы сұра.",
+      en: "\"Partner\" proves nothing: schemes often hide behind a bank's name. Ask the bank itself, on the number from your card.",
     },
   },
   {
     id: "prize",
     weight: 1.5,
     kind: "phishing",
+    category: "prize_lure",
+    strength: "moderate",
+    reliability: 0.85,
     patterns: [
-      re("(вы\\s+выиграли|ваш\\s+приз|для\\s+получения\\s+приза|розыгрыш\\p{L}*|бесплатн\\p{L}*\\s+подар)"),
-      re("(ұтып\\s+алдыңыз|сыйлық\\s+ұтыс)"),
+      re("(вы\\s+выиграли|ты\\s+выиграл|ваш\\s+приз|для\\s+получения\\s+приза|розыгрыш\\p{L}*|бесплатн\\p{L}*\\s+подар|ваш\\s+номер\\s+выиграл|стали\\s+победител)"),
+      re("(ұтып\\s+алдыңыз|сыйлық\\s+ұтыс|жеңімпаз\\s+болдыңыз)"),
       re("(you('ve|\\s+have)?\\s+won|claim\\s+your\\s+prize)"),
     ],
     label: {
@@ -196,12 +497,17 @@ export const FEATURES: Feature[] = [
       en: "You never entered a draw, yet the prize needs your data. Real shops don't do this.",
     },
   },
+
+  // ── Investment schemes ───────────────────────────────────────────────────
   {
     id: "high_return",
     weight: 0, // computed from the promised rate, see engine.ts
     kind: "pyramid",
+    category: "unrealistic_return",
+    strength: "moderate",
+    reliability: 0.85,
     patterns: [
-      re("(удво\\p{L}*|утро\\p{L}*|х2|x2|x3|в\\s+два\\s+раза|екі\\s+есе)"),
+      re("(удво\\p{L}*|утро\\p{L}*|х[2-9]\\b|x[2-9]\\b|в\\s+два\\s+раза|в\\s+\\d+\\s+раз\\p{L}*\\s+больше|екі\\s+есе|double\\s+your\\s+money)"),
     ],
     label: {
       ru: "Обещают доход выше любого депозита",
@@ -218,10 +524,14 @@ export const FEATURES: Feature[] = [
     id: "guaranteed",
     weight: 1.4,
     kind: "pyramid",
+    category: "unrealistic_return",
+    strength: "moderate",
+    reliability: 0.85,
+    negatable: true,
     patterns: [
-      re("(гарантир\\p{L}*\\s+(\\S+\\s+){0,1}(доход|прибыл|выплат)|без\\s+риск|100\\s*%\\s+гарант)"),
-      re("(кепілдік\\p{L}*|тәуекелсіз)"),
-      re("(guaranteed\\s+(profit|income|return)|risk[-\\s]free)"),
+      re("(гарант\\p{L}*\\s+(\\S+\\s+){0,1}(доход|прибыл|выплат|возврат)|без\\s+риск|никакого\\s+риска|нулев\\p{L}*\\s+риск|100\\s*%\\s+гарант)"),
+      re("(кепілдік\\p{L}*\\s+(\\S+\\s+){0,1}табыс|кепілді\\s+табыс|тәуекелсіз)"),
+      re("(guaranteed\\s+(profit|income|return)|risk[-\\s]free|no\\s+risk)"),
     ],
     label: {
       ru: "«Гарантированный доход без риска»",
@@ -238,11 +548,15 @@ export const FEATURES: Feature[] = [
     id: "recruit",
     weight: 1.6,
     kind: "pyramid",
+    category: "pyramid_structure",
+    strength: "moderate",
+    reliability: 0.85,
+    negatable: true,
     patterns: [
-      re("(приведи|пригласи|приглашай|позови)\\s+(\\S+\\s+){0,2}(друг|друзей|людей|человек)"),
-      re("(за\\s+каждого\\s+(\\S+\\s+){0,1}(приглаш|привед)|реферал|своя\\s+команда|структур\\p{L}*\\s+под\\s+собой)"),
-      re("(досыңды|достарыңды)\\s+(\\S+\\s+){0,1}(шақыр|әкел)"),
-      re("(invite|bring)\\s+(\\S+\\s+){0,2}friends|referral"),
+      re("(приведи|пригласи|приглашай|позови|приводи)\\s+(\\S+\\s+){0,2}(друг|друзей|людей|человек|знакомых)"),
+      re("(за\\s+каждого\\s+(\\S+\\s+){0,1}(приглаш|привед)|реферал|своя\\s+команда|структур\\p{L}*\\s+под\\s+собой|матриц\\p{L}*|доход\\p{L}*\\s+(\\S+\\s+){0,2}от\\s+(приглаш|партнер|команд|реферал))"),
+      re("(досыңды|достарыңды|адам)\\p{L}*\\s+(\\S+\\s+){0,1}(шақыр|әкел)"),
+      re("(invite|bring)\\s+(\\S+\\s+){0,2}friends|referral|downline|for\\s+(each|every)\\s+(person|friend)\\s+you\\s+(invite|bring)"),
     ],
     label: {
       ru: "Платят за приглашённых",
@@ -259,10 +573,16 @@ export const FEATURES: Feature[] = [
     id: "entry_fee",
     weight: 1.5,
     kind: "pyramid",
+    category: "upfront_payment",
+    strength: "moderate",
+    reliability: 0.85,
+    negatable: true,
     patterns: [
       re("(вступительн\\p{L}*|стартов\\p{L}*\\s+(пакет|взнос)|взнос|активаци\\p{L}*\\s+(аккаунт|кабинет)|оплати\\s+(регистрац|обучени|доступ))"),
-      re("(жарна|тіркеуге\\s+төле)"),
-      re("(entry|joining|registration|activation)\\s+fee"),
+      re("(оплати|оплатите|заплати|заплатите|внеси|внесите|переведи|переведите)\\s+(\\S+\\s+){0,2}(за\\s+)?(обучени|регистрац|доступ|курс|форм|пропуск|медкнижк|стажировк|комисси|страховк)"),
+      re("(предоплат\\p{L}*|комисси\\p{L}*\\s+за\\s+(вывод|оформлени|выдач)|страховк\\p{L}*\\s+(\\S+\\s+){0,2}(заранее|перед\\s+выдач|до\\s+выдач)|налог\\p{L}*\\s+на\\s+(выигрыш|приз)|залог\\p{L}*\\s+за\\s+(форм|оборудован|инструмент))"),
+      re("(жарна|тіркеуге\\s+төле|оқуға\\s+төле|алдын\\s+ала\\s+төле)"),
+      re("(entry|joining|registration|activation|training|starter|processing|withdrawal)\\s+fee|pay\\s+(\\S+\\s+){0,3}(upfront|in\\s+advance)"),
     ],
     label: {
       ru: "Сначала просят заплатить",
@@ -275,13 +595,18 @@ export const FEATURES: Feature[] = [
       en: "An employer pays you, not the other way round. An \"access fee\" is the most common way to take your money.",
     },
   },
+
+  // ── Pressure ─────────────────────────────────────────────────────────────
   {
     id: "urgency",
     weight: 0.9,
+    category: "urgency",
+    strength: "weak",
+    reliability: 0.8,
     patterns: [
-      re("(срочно|только\\s+сегодня|осталось\\s+\\d+\\s+мест|успей|до\\s+конца\\s+дня|прямо\\s+сейчас|быстрее)"),
-      re("(жедел|тез\\s+арада|бүгін\\s+ғана|асығыңыз)"),
-      re("(urgent|today\\s+only|right\\s+now|last\\s+chance|hurry)"),
+      re("(срочно|только\\s+сегодня|осталось\\s+(\\S+\\s+){0,1}мест|успей|до\\s+конца\\s+дня|прямо\\s+сейчас|быстрее|пока\\s+не\\s+поздно|не\\s+упусти|последн\\p{L}*\\s+шанс)"),
+      re("(жедел|тез\\s+арада|бүгін\\s+ғана|асығыңыз|соңғы\\s+мүмкіндік)"),
+      re("(urgent|today\\s+only|right\\s+now|last\\s+chance|hurry|limited\\s+time|act\\s+now)"),
     ],
     label: {
       ru: "Торопят",
@@ -297,10 +622,15 @@ export const FEATURES: Feature[] = [
   {
     id: "secrecy",
     weight: 1.8,
+    category: "secrecy",
+    strength: "moderate",
+    reliability: 0.9,
+    exceptIn: re("(код|cvv|cvc|пароль|пин[-\\s]?код|pin|логин|құпия\\s*сөз)"),
     patterns: [
-      re("(никому\\s+не\\s+(говори|рассказыв)|не\\s+говори\\s+(\\S+\\s+){0,1}(родител|банку|маме)|удали\\s+переписк|между\\s+нами)"),
-      re("(ешкімге\\s+айтпа|ата-анаңа\\s+айтпа)"),
-      re("(don'?t\\s+tell\\s+(anyone|your\\s+parents|the\\s+bank)|keep\\s+(it|this)\\s+secret)"),
+      re("(никому\\s+не\\s+(говори|рассказыв)|не\\s+говори\\s+(\\S+\\s+){0,1}(родител|банку|маме|папе)|удали\\s+переписк|между\\s+нами|держи\\s+в\\s+тайне|банку\\s+не\\s+(говори|сообщай))"),
+      re("если\\s+(\\S+\\s+){0,1}банк\\s+(позвонит|спросит|напишет)[\\s,]+(\\S+\\s+){0,3}(скажи|ответь|говори)"),
+      re("(ешкімге\\s+айтпа|ата-анаңа\\s+айтпа|банкке\\s+айтпа|құпия\\s+сақта)"),
+      re("(don'?t\\s+tell\\s+(anyone|your\\s+parents|the\\s+bank)|keep\\s+(it|this)\\s+secret|if\\s+the\\s+bank\\s+(calls|asks))"),
     ],
     label: {
       ru: "Просят никому не говорить",
@@ -316,10 +646,14 @@ export const FEATURES: Feature[] = [
   {
     id: "private_card_pay",
     weight: 1.2,
+    category: "payment_channel",
+    strength: "moderate",
+    reliability: 0.8,
     patterns: [
-      re("(переведи|переводи|скинь|отправь|оплати)\\s+(\\S+\\s+){0,5}(на\\s+карт|на\\s+номер|на\\s+каспи|на\\s+kaspi|каспи\\s+голд|kaspi\\s+gold)"),
-      re("(картаға|нөмірге)\\s+(\\S+\\s+){0,1}(аудар|жібер)"),
-      re("(send|transfer)\\s+(\\S+\\s+){0,3}to\\s+(my|this)\\s+(card|number)"),
+      re("(переведи|переводи|скинь|отправь|оплати|переведите|оплатите)\\s+(\\S+\\s+){0,5}(на\\s+карт|на\\s+номер|на\\s+каспи|на\\s+kaspi|каспи\\s+голд|kaspi\\s+gold)"),
+      re("на\\s+карт\\p{L}*\\s+(куратор|ментор|менеджер|физлиц|частн|наставник)"),
+      re("(картаға|нөмірге|жеке\\s+картаға)\\s+(\\S+\\s+){0,1}(аудар|жібер)"),
+      re("(send|transfer|pay)\\s+(\\S+\\s+){0,3}to\\s+(my|this|his|her)\\s+(card|number)"),
     ],
     label: {
       ru: "Оплата на личную карту",
@@ -336,10 +670,13 @@ export const FEATURES: Feature[] = [
     id: "easy_money",
     weight: 1.0,
     kind: "job",
+    category: "job_lure",
+    strength: "weak",
+    reliability: 0.75,
     patterns: [
-      re("(л[её]гк\\p{L}*\\s+(заработ|деньг|доход)|без\\s+опыта|опыт\\s+не\\s+нуж\\p{L}*|пассивн\\p{L}*\\s+доход|от\\s+\\d[\\d\\s]*\\s*(₸|тг|тенге)\\s+в\\s+день|работа\\s+с\\s+телефона)"),
-      re("(оңай\\s+(табыс|ақша)|тәжірибесіз)"),
-      re("(easy\\s+money|no\\s+experience|passive\\s+income)"),
+      re("(л[её]гк\\p{L}*\\s+(заработ|деньг|доход)|без\\s+опыта|опыт\\s+не\\s+нуж\\p{L}*|пассивн\\p{L}*\\s+доход|от\\s+\\d[\\d\\s]*\\s*(₸|тг|тенге|к)\\s+в\\s+день|работа\\s+с\\s+телефона|ничего\\s+делать\\s+не\\s+(надо|нужно))"),
+      re("(оңай\\s+(табыс|ақша)|тәжірибесіз|үйде\\s+отырып\\s+табыс)"),
+      re("(easy\\s+money|no\\s+experience|passive\\s+income|earn\\s+\\$?\\d+\\s+(a|per)\\s+day)"),
     ],
     label: {
       ru: "«Лёгкий заработок без опыта»",
@@ -356,8 +693,11 @@ export const FEATURES: Feature[] = [
     id: "crypto_forex",
     weight: 0.8,
     kind: "pyramid",
+    category: "risky_asset",
+    strength: "weak",
+    reliability: 0.7,
     patterns: [
-      re("(крипт\\p{L}*|форекс|forex|трейдинг\\p{L}*|арбитраж\\p{L}*|торгов\\p{L}*\\s+бот|usdt|binance|инвест[-\\s]?клуб)"),
+      re("(крипт\\p{L}*|форекс|forex|трейдинг\\p{L}*|арбитраж\\p{L}*|торгов\\p{L}*\\s+бот|usdt|binance|инвест[-\\s]?клуб|p2p|копитрейд\\p{L}*)"),
     ],
     label: {
       ru: "Крипта, форекс или «арбитраж»",
@@ -373,8 +713,12 @@ export const FEATURES: Feature[] = [
   {
     id: "messenger_only",
     weight: 0.5,
+    category: "contact_channel",
+    strength: "weak",
+    reliability: 0.7,
     patterns: [
-      re("(пиши\\s+в\\s+(лс|личк|телеграм|тг|whatsapp|ватсап)|только\\s+в\\s+телеграм|в\\s+директ)"),
+      re("(пиши|напиши|жду)\\s+(\\S+\\s+){0,1}в\\s+(лс|личк|телеграм|тг|tg|whatsapp|ватсап|вотсап|директ)"),
+      re("(только\\s+в\\s+телеграм|в\\s+директ)"),
       re("(жеке\\s+хатқа\\s+жаз|телеграмға\\s+жаз)"),
       re("(dm\\s+me|message\\s+me\\s+on\\s+(telegram|whatsapp))"),
     ],
@@ -384,17 +728,22 @@ export const FEATURES: Feature[] = [
       en: "Talks only in a messenger",
     },
     why: {
-      ru: "Нет сайта, офиса и договора. Аккаунт удалят за минуту.",
-      kk: "Сайт, кеңсе, шарт жоқ. Аккаунтты бір минутта өшіреді.",
-      en: "No website, office or contract. The account can vanish in a minute.",
+      ru: "Нет сайта, офиса и договора. Аккаунт удалят за минуту. Сам мессенджер — не признак обмана.",
+      kk: "Сайт, кеңсе, шарт жоқ. Аккаунтты бір минутта өшіреді. Мессенджердің өзі алдау белгісі емес.",
+      en: "No website, office or contract. The account can vanish in a minute. The messenger itself is not a scam sign.",
     },
   },
+
+  // ── Loans ────────────────────────────────────────────────────────────────
   {
     id: "loan_pressure",
     weight: 1.1,
     kind: "loan",
+    category: "loan_marketing",
+    strength: "moderate",
+    reliability: 0.8,
     patterns: [
-      re("(без\\s+проверк\\p{L}*|одобрени\\p{L}*\\s+100|с\\s+(плохой|любой)\\s+кредитн|без\\s+справок|деньги\\s+за\\s+5\\s+минут|займ\\s+без\\s+отказ)"),
+      re("(без\\s+провер(к|ок)\\p{L}*|одобрени\\p{L}*\\s+100|с\\s+(плохой|любой)\\s+кредитн|без\\s+справок|деньги\\s+за\\s+5\\s+минут|займ\\s+без\\s+отказ|даже\\s+с\\s+просрочк)"),
       re("(тексерусіз|бас\\s+тартусыз)"),
       re("(no\\s+credit\\s+check|guaranteed\\s+approval)"),
     ],
@@ -413,6 +762,9 @@ export const FEATURES: Feature[] = [
     id: "loan_overpay",
     weight: 0, // computed from the loan rate, see engine.ts
     kind: "loan",
+    category: "loan_cost",
+    strength: "moderate",
+    reliability: 0.9,
     patterns: [],
     label: {
       ru: "Ставка выше законного предела",
@@ -428,6 +780,9 @@ export const FEATURES: Feature[] = [
   {
     id: "complaint_hit",
     weight: 0, // computed from the complaint base, see engine.ts
+    category: "complaints",
+    strength: "moderate",
+    reliability: 0.9,
     patterns: [],
     label: {
       ru: "Контакт есть в базе жалоб",
@@ -441,30 +796,59 @@ export const FEATURES: Feature[] = [
     },
   },
 
-  // ── Features that LOWER the risk ─────────────────────────────────────────
+  // ── Context: a bank is named. Never lowers the risk by itself. ──────────
   {
-    id: "licensed",
-    weight: -1.3,
-    kind: "honest",
-    patterns: [
-      re("(kaspi\\s*bank|каспи\\s*банк|halyk|халык|freedom\\s*bank|фридом\\s*банк|jusan|жусан|bcc|банк\\s+центркредит|forte\\s*bank|форте\\s*банк|home\\s*credit|хоум\\s*кредит|otbasy|отбасы|bereke|береке)"),
-      re("(лицензи\\p{L}*\\s+(\\S+\\s+){0,2}(аррфр|агентств)|аррфр|ардфм|лицензия\\s+№|license\\s+no)"),
-    ],
+    id: "bank_named",
+    weight: 0,
+    category: "bank_reference",
+    strength: "weak",
+    reliability: 1,
+    patterns: [re(`(${BANK_NAMES})`)],
     label: {
-      ru: "Назван лицензированный банк или лицензия",
-      kk: "Лицензиялы банк не лицензия аталған",
-      en: "Names a licensed bank or licence",
+      ru: "Упомянут банк",
+      kk: "Банк аталған",
+      en: "A bank is named",
     },
     why: {
-      ru: "Лицензиат АРРФР отвечает перед регулятором. Но проверь, что пишет сам банк, а не человек от его имени.",
-      kk: "АРРФР лицензиаты реттеушіге жауап береді. Бірақ жазып тұрған банктің өзі екенін тексер.",
-      en: "A licensed institution answers to the regulator. Still check that it is the bank itself writing, not someone using its name.",
+      ru: "Название банка в тексте не доказывает, что пишет банк: его может написать кто угодно. Проверь в приложении банка или по номеру с карты.",
+      kk: "Мәтіндегі банк атауы банктің өзі жазғанын дәлелдемейді: оны кез келген адам жаза алады. Банк қосымшасынан не картадағы нөмірден тексер.",
+      en: "A bank's name in the text does not prove the bank wrote it: anyone can type it. Check in the bank's app or on the number from your card.",
+    },
+  },
+
+  // ── Features that LOWER the risk ─────────────────────────────────────────
+  // They are cancelled when a strong risk signal or impersonation is present:
+  // a scammer can also write "contract" or "licence".
+  {
+    id: "licence_claim",
+    weight: -0.6,
+    kind: "honest",
+    category: "legitimacy",
+    strength: "moderate",
+    reliability: 0.7,
+    negatable: true,
+    patterns: [
+      re("(лицензи\\p{L}*\\s+(\\S+\\s+){0,2}(аррфр|агентств)|аррфр|ардфм|лицензия\\s+№|license\\s+no)"),
+      re("(аррфр\\s+лицензия|лицензиясы\\s+бар)"),
+    ],
+    label: {
+      ru: "Указана лицензия регулятора",
+      kk: "Реттеуші лицензиясы көрсетілген",
+      en: "Names a regulator licence",
+    },
+    why: {
+      ru: "Лицензиат АРРФР отвечает перед регулятором. Но номер лицензии может написать кто угодно: проверь его в реестре на сайте АРРФР.",
+      kk: "АРРФР лицензиаты реттеушіге жауап береді. Бірақ лицензия нөмірін кез келген адам жаза алады: оны АРРФР сайтындағы тізілімнен тексер.",
+      en: "A licensed institution answers to the regulator. But anyone can type a licence number: check it in the regulator's register.",
     },
   },
   {
     id: "official_installment",
     weight: -1.0,
     kind: "honest",
+    category: "legitimacy",
+    strength: "moderate",
+    reliability: 0.85,
     patterns: [
       re("(0\\s*[-–]\\s*0\\s*[-–]\\s*(3|6|12|24)|без\\s+переплат|рассрочк\\p{L}*\\s+(\\S+\\s+){0,2}(в\\s+приложени|в\\s+магазин|от\\s+банк))"),
       re("(бөліп\\s+төлеу|үстеме\\s+ақысыз)"),
@@ -485,9 +869,10 @@ export const FEATURES: Feature[] = [
     id: "deposit_insurance",
     weight: -0.9,
     kind: "honest",
-    patterns: [
-      re("(кфгд|гарантировани\\p{L}*\\s+депозит|депозиттерге\\s+кепілдік|deposit\\s+insurance)"),
-    ],
+    category: "legitimacy",
+    strength: "moderate",
+    reliability: 0.85,
+    patterns: [re("(кфгд|гарантировани\\p{L}*\\s+депозит|депозиттерге\\s+кепілдік|қдкқ|deposit\\s+insurance)")],
     label: {
       ru: "Вклад застрахован КФГД",
       kk: "Салым ҚДКҚ-да сақтандырылған",
@@ -503,6 +888,10 @@ export const FEATURES: Feature[] = [
     id: "contract",
     weight: -0.7,
     kind: "honest",
+    category: "legitimacy",
+    strength: "moderate",
+    reliability: 0.75,
+    negatable: true,
     patterns: [
       re("(договор|гэсв|годов\\p{L}*\\s+эффективн\\p{L}*\\s+ставк|трудов\\p{L}*\\s+договор|оферт)"),
       re("(шарт|жтм|еңбек\\s+шарты)"),
@@ -523,9 +912,13 @@ export const FEATURES: Feature[] = [
     id: "official_job",
     weight: -0.8,
     kind: "honest",
+    category: "legitimacy",
+    strength: "moderate",
+    reliability: 0.8,
+    negatable: true,
     patterns: [
       re("(собеседовани\\p{L}*\\s+(\\S+\\s+){0,2}офис|оформлени\\p{L}*\\s+по\\s+тк|официальн\\p{L}*\\s+трудоустр|hh\\.kz|enbek\\.kz)"),
-      re("(ресми\\s+жұмысқа\\s+орналас)"),
+      re("(ресми\\s+жұмысқа\\s+орналас|еңбек\\s+шарты\\s+бойынша)"),
       re("(interview\\s+at\\s+(the|our)\\s+office|official\\s+employment)"),
     ],
     label: {
@@ -541,9 +934,143 @@ export const FEATURES: Feature[] = [
   },
 ];
 
+// ── Interactions ───────────────────────────────────────────────────────────
+// Some signals are weak alone but typical of a scheme when they come
+// together. Each interaction adds a bonus when every group in `allOf` has at
+// least one feature present (with a positive contribution). The bonus is a
+// reason in its own right, shown with its own explanation.
+
+export type Interaction = {
+  id: string;
+  bonus: number;
+  kind?: SchemeKind;
+  /** Every inner list must be matched by at least one present feature id. */
+  allOf: string[][];
+  label: L10n;
+  why: L10n;
+};
+
+export const INTERACTIONS: Interaction[] = [
+  {
+    id: "combo_pyramid",
+    bonus: 1.3,
+    kind: "pyramid",
+    allOf: [["recruit"], ["entry_fee", "high_return", "guaranteed"]],
+    label: { ru: "Взнос и плата за новых людей вместе", kk: "Жарна мен жаңа адамдар үшін төлем бірге", en: "Entry money plus pay for recruits" },
+    why: {
+      ru: "Взнос или большой доход вместе с бонусом за приглашённых — устройство пирамиды: платят деньгами новых участников.",
+      kk: "Жарна не үлкен табыс пен шақырылғандар үшін бонус бірге — пирамиданың құрылымы: жаңа қатысушылардың ақшасымен төлейді.",
+      en: "A fee or a big return together with a bonus for recruits is how a pyramid works: new members' money pays the old ones.",
+    },
+  },
+  {
+    id: "combo_fake_bank",
+    bonus: 1.0,
+    kind: "phishing",
+    allOf: [["impersonation", "partner_claim"], ["sms_code", "card_details", "remote_access", "safe_account", "docs_request", "phishing_link"]],
+    label: { ru: "«Банк» просит коды, данные или перевод", kk: "«Банк» код, дерек не аударым сұрайды", en: "A \"bank\" asks for codes, data or a transfer" },
+    why: {
+      ru: "Настоящий банк уже знает всё, что ему нужно, и никогда не просит коды, CVV или перевод «для защиты».",
+      kk: "Нағыз банк өзіне керектің бәрін біледі және код, CVV не «қорғау үшін» аударым сұрамайды.",
+      en: "A real bank already has what it needs and never asks for codes, the CVV or a transfer \"for protection\".",
+    },
+  },
+  {
+    id: "combo_job_fee",
+    bonus: 1.0,
+    kind: "job",
+    allOf: [["easy_money"], ["entry_fee"]],
+    label: { ru: "Работа, за которую сначала платишь ты", kk: "Алдымен өзің төлейтін жұмыс", en: "A job you have to pay for first" },
+    why: {
+      ru: "«Лёгкая работа» плюс оплата обучения или доступа — схема, в которой зарабатывают на твоём взносе, а не на работе.",
+      kk: "«Оңай жұмыс» пен оқуға не кіруге төлем — жұмыстан емес, сенің жарнаңнан табыс табатын схема.",
+      en: "\"Easy work\" plus a training or access fee: the scheme earns on your fee, not on any work.",
+    },
+  },
+  {
+    id: "combo_crypto_promise",
+    bonus: 0.8,
+    kind: "pyramid",
+    allOf: [["crypto_forex"], ["high_return", "guaranteed"]],
+    label: { ru: "Крипта с обещанным доходом", kk: "Уәде етілген табысы бар крипто", en: "Crypto with a promised return" },
+    why: {
+      ru: "Крипта сама по себе законна, но обещать на ней доход или гарантию может только тот, кто платит из чужих взносов.",
+      kk: "Крипто өздігінен заңды, бірақ одан табыс не кепілдік уәде ететін адам бөтен жарналардан төлейді.",
+      en: "Crypto itself is legal, but only someone paying out of other people's deposits can promise a return on it.",
+    },
+  },
+  {
+    id: "combo_secret_money",
+    bonus: 0.7,
+    allOf: [["secrecy"], ["private_card_pay", "transit", "card_rent", "account_access", "entry_fee", "safe_account"]],
+    label: { ru: "Деньги и просьба молчать", kk: "Ақша мен үндемеуді сұрау", en: "Money plus a request for silence" },
+    why: {
+      ru: "Когда просят перевести деньги или дать карту и при этом никому не говорить, это делают, чтобы тебя не остановили.",
+      kk: "Ақша аударуды не картаны беруді сұрап, ешкімге айтпауды талап етсе, бұл сені ешкім тоқтатпауы үшін.",
+      en: "Asking for money or your card while telling you to keep quiet is done so that nobody stops you.",
+    },
+  },
+  {
+    id: "combo_pressure_pay",
+    bonus: 0.5,
+    allOf: [["urgency"], ["private_card_pay", "entry_fee", "safe_account", "refund_trick"]],
+    label: { ru: "Торопят заплатить", kk: "Төлеуге асықтырады", en: "Rushes you to pay" },
+    why: {
+      ru: "Спешка вместе с переводом денег — чтобы ты заплатил раньше, чем проверишь.",
+      kk: "Асықтыру мен ақша аудару бірге — тексермей тұрып төлеуің үшін.",
+      en: "Hurry plus a payment: so that you pay before you check.",
+    },
+  },
+  {
+    id: "combo_messenger_money",
+    bonus: 0.4,
+    allOf: [["messenger_only"], ["private_card_pay", "entry_fee", "high_return"]],
+    label: { ru: "Деньги через личку", kk: "Жеке хат арқылы ақша", en: "Money through a DM" },
+    why: {
+      ru: "Деньги, которые просят только в мессенджере, без сайта и договора, потом не с кого спросить.",
+      kk: "Сайтсыз, шартсыз тек мессенджерде сұралған ақшаны кейін ешкімнен сұрай алмайсың.",
+      en: "Money requested only in a messenger, with no site or contract, leaves nobody to hold to account.",
+    },
+  },
+  {
+    id: "combo_loan_prepay",
+    bonus: 1.0,
+    kind: "loan",
+    allOf: [["loan_pressure", "loan_overpay"], ["entry_fee"]],
+    label: { ru: "Займ с предоплатой", kk: "Алдын ала төлемі бар несие", en: "A loan that needs a payment first" },
+    why: {
+      ru: "Законный кредитор вычитает комиссию из суммы займа, а не просит заплатить до выдачи.",
+      kk: "Заңды несие беруші комиссияны несие сомасынан ұстайды, бермей тұрып төлеуді сұрамайды.",
+      en: "A legal lender deducts fees from the loan; it does not ask you to pay before it pays out.",
+    },
+  },
+];
+
+/** An interaction shown as a Feature, so the UI renders every reason the same way. */
+export function interactionFeature(i: Interaction): Feature {
+  return {
+    id: i.id,
+    weight: i.bonus,
+    kind: i.kind,
+    category: "interaction",
+    strength: "moderate",
+    reliability: 1,
+    patterns: [],
+    label: i.label,
+    why: i.why,
+  };
+}
+
 export const FEATURE_BY_ID: Record<string, Feature> = Object.fromEntries(
-  FEATURES.map((f) => [f.id, f]),
+  [...FEATURES, ...INTERACTIONS.map(interactionFeature)].map((f) => [f.id, f]),
 );
 
 /** Feature ids the LLM extractor is allowed to return. */
-export const LLM_FEATURE_IDS = FEATURES.filter((f) => f.patterns.length > 0 || f.id === "high_return").map((f) => f.id);
+export const LLM_FEATURE_IDS = FEATURES.filter(
+  (f) => f.category !== "bank_reference" && (f.patterns.length > 0 || f.id === "high_return"),
+).map((f) => f.id);
+
+/** Strong risk signals cancel every sign of legitimacy (a scammer can type "contract" too). */
+export const OVERRIDES_LEGITIMACY = new Set(
+  FEATURES.filter((f) => f.strength === "strong").map((f) => f.id).concat(["impersonation"]),
+);

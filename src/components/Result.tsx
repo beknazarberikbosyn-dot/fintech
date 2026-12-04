@@ -27,7 +27,7 @@ function ruDots(n: number) {
 const fmtPct = (x: number) => `${Math.round(x * 100).toLocaleString("ru-RU")}%`;
 
 /** Everything below the verdict: reasons, facts, actions, where to report. */
-export function ResultDetails({ a, aiUsed, ai }: { a: Analysis; aiUsed: boolean; ai?: { claimed: number; kept: number; passes: 1 | 2 } | null }) {
+export function ResultDetails({ a, aiUsed, ai }: { a: Analysis; aiUsed: boolean; ai?: { claimed: number; kept: number; passes: 0 | 1 | 2 } | null }) {
   const { t, lang } = useT();
   const todo = t.todo[a.kind];
   const showSim = a.kind !== "phishing";
@@ -42,6 +42,7 @@ export function ResultDetails({ a, aiUsed, ai }: { a: Analysis; aiUsed: boolean;
           </h2>
           <p className="label">{t.result.whyHint}</p>
         </div>
+        <p className="label index-note">{t.result.indexNote}</p>
         {a.reasons.length === 0 ? (
           <p className="muted">{t.result.noReasons}</p>
         ) : (
@@ -49,7 +50,10 @@ export function ResultDetails({ a, aiUsed, ai }: { a: Analysis; aiUsed: boolean;
             {a.reasons.map((h, i) => (
               <li key={h.feature.id} className="reason">
                 <div className="reason-top">
-                  <h3 className="reason-title">{h.feature.label[lang]}</h3>
+                  <h3 className="reason-title">
+                    {h.feature.category === "interaction" && <span className="visually-hidden">{t.result.combo}: </span>}
+                    {h.feature.label[lang]}
+                  </h3>
                   <span className="reason-pts num" title={`logit +${h.contribution.toFixed(1)}`}>
                     <span className="swatch" style={{ opacity: GROUP_OPACITY[i] }} aria-hidden="true" />
                     {groups[i] ?? 0} {lang === "ru" ? ruDots(groups[i] ?? 0) : t.result.dots}
@@ -57,9 +61,19 @@ export function ResultDetails({ a, aiUsed, ai }: { a: Analysis; aiUsed: boolean;
                 </div>
                 <DotBar value={groups[i] ?? 0} max={100} dots={20} opacity={GROUP_OPACITY[i]} />
                 <p className="reason-why">{h.feature.why[lang]}</p>
-                {h.evidence ? (
+                {h.feature.category === "interaction" ? (
+                  <p className="quote ai">{t.result.combo}</p>
+                ) : h.evidence ? (
                   <p className="quote">
                     <span className="visually-hidden">{t.result.found}: </span>«{h.evidence}»
+                    {(h.source === "ai" || h.origin === "screenshot") && (
+                      <span className="quote-src">
+                        {" "}
+                        · {h.source === "ai" ? t.result.byAi : ""}
+                        {h.source === "ai" && h.origin === "screenshot" ? ", " : ""}
+                        {h.origin === "screenshot" ? t.result.fromShot : ""}
+                      </span>
+                    )}
                   </p>
                 ) : h.source === "ai" ? (
                   <p className="quote ai">{t.result.byAi}</p>
@@ -73,6 +87,16 @@ export function ResultDetails({ a, aiUsed, ai }: { a: Analysis; aiUsed: boolean;
             <span className="swatch rest" aria-hidden="true" />
             {t.result.rest.replace("{n}", String(a.score - groups.reduce((s, n) => s + n, 0)))}
           </p>
+        )}
+
+        {(a.weakCapped || a.banksNamed.length > 0 || a.neutralized.length > 0) && (
+          <ul className="context-notes label">
+            {a.weakCapped && <li>{t.result.weakCapped}</li>}
+            {a.banksNamed.length > 0 && <li>{t.result.banks.replace("{b}", a.banksNamed.join(", "))}</li>}
+            {a.neutralized.length > 0 && (
+              <li>{t.result.notLowered.replace("{list}", a.neutralized.map((h) => h.feature.label[lang]).join(", "))}</li>
+            )}
+          </ul>
         )}
 
         {(a.rate || a.complaints.length > 0) && (

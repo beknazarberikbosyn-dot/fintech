@@ -32,7 +32,7 @@ describe("analyze", () => {
 
   it("naming a licensed bank does not help when the sender asks for an SMS code", () => {
     const a = analyze("Служба безопасности Kaspi Bank. Продиктуйте код из SMS.");
-    expect(a.calming.find((h) => h.feature.id === "licensed")).toBeUndefined();
+    expect(a.calming).toEqual([]);
     expect(a.verdict).toBe("stop");
   });
 
@@ -43,14 +43,15 @@ describe("analyze", () => {
   });
 
   it("AI-found features count, with the verified quote as evidence, and slightly discounted", () => {
-    const text = "Брат, одолжи свой пластик на пару дней, деньги просто падают";
+    const text = "Брат, твой пластик чисто подержать у меня, бабки сами капнут";
     const rules = analyze(text);
-    const ai = analyze(text, { aiFeatures: ["card_rent"], aiQuotes: { card_rent: "одолжи свой пластик" } });
+    const ai = analyze(text, { aiFeatures: ["card_rent"], aiQuotes: { card_rent: "твой пластик чисто подержать" } });
     expect(ai.score).toBeGreaterThan(rules.score);
     const hit = ai.hits.find((h) => h.feature.id === "card_rent")!;
     expect(hit.source).toBe("ai");
-    expect(hit.evidence).toBe("одолжи свой пластик");
-    expect(hit.contribution).toBeCloseTo(3.9 * 0.85, 5);
+    expect(hit.evidence).toBe("твой пластик чисто подержать");
+    expect(hit.confidence).toBeCloseTo(0.85, 5);
+    expect(hit.contribution).toBeCloseTo(4.0 * 0.85, 5);
   });
 
   it("verdict thresholds", () => {

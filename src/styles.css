@@ -1665,3 +1665,27 @@ main {
   font-size: var(--t-xl);
   color: var(--v, var(--mark));
 }
+
+/* Audit additions: the index is not a probability; where evidence came from;
+   context that explains why something did not change the index. Existing tokens only. */
+.index-note {
+  font-weight: 400;
+  color: var(--mark-2);
+  max-width: 62ch;
+  margin: var(--s2) 0 var(--s4);
+}
+.quote-src {
+  font-family: var(--sans);
+  font-style: normal;
+  color: var(--mark-2);
+}
+.context-notes {
+  list-style: none;
+  padding: 0;
+  margin: var(--s5) 0 0;
+  display: grid;
+  gap: var(--s2);
+  font-weight: 400;
+  color: var(--mark-2);
+  max-width: 62ch;
+}

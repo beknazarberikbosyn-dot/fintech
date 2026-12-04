@@ -1,10 +1,11 @@
 import { useT } from "../i18n";
-import { BIAS, FEATURES } from "../lib/features";
+import { BIAS, FEATURES, INTERACTIONS } from "../lib/features";
 import { DotBar } from "../components/Marks";
 
 export function Help() {
   const { t, lang } = useT();
   const shown = FEATURES.filter((f) => f.weight !== 0).sort((a, b) => b.weight - a.weight);
+  const combos = INTERACTIONS.slice().sort((a, b) => b.bonus - a.bonus);
   return (
     <div className="wrap">
       <header className="page-head">
@@ -38,7 +39,7 @@ export function Help() {
           <h2 id="about-h" className="h2">
             {t.help.about}
           </h2>
-          <p className="muted">{t.help.aboutText}</p>
+          <p className="muted">{t.help.aboutText.replace("{n}", String(FEATURES.filter((f) => f.category !== "bank_reference").length))}</p>
           <h2 className="h2 sim-sub">{t.help.method}</h2>
           <p className="muted">{t.help.methodText}</p>
           <ul className="weights">
@@ -48,6 +49,13 @@ export function Help() {
                 <span>{f.label[lang]}</span>
                 <span className="num w">{f.weight > 0 ? "+" : ""}{f.weight.toFixed(1)}</span>
                 <DotBar value={f.weight} dots={10} />
+              </li>
+            ))}
+            {combos.map((c) => (
+              <li key={c.id} className="v-stop">
+                <span>{c.label[lang]}</span>
+                <span className="num w">+{c.bonus.toFixed(1)}</span>
+                <DotBar value={c.bonus} dots={10} />
               </li>
             ))}
           </ul>
