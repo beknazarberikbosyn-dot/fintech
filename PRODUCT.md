@@ -46,7 +46,7 @@ Bank antifraud fires on the transaction, after the person has already become a d
 ## Brand Commitments
 
 - Name: **Saq**, Kazakh for "vigilant". Interface in Kazakh, Russian, English; Russian is default.
-- Verdict words: Safe / Check more / Stop (Қауіпсіз / Тағы тексер / Тоқта; Безопасно / Проверь ещё / Стоп).
+- Verdict words: No clear threats found / Needs a check / High risk / Not enough data. Never "safe": silence of the rules proves nothing.
 
 ## Evidence on Hand
 

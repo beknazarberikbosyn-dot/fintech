@@ -1996,3 +1996,17 @@ main {
 .cm td {
   min-width: 72px;
 }
+
+/* Accuracy tables scroll sideways on phones instead of breaking words into letters. */
+@media (max-width: 719px) {
+  .table-scroll .acc-table {
+    min-width: 640px;
+  }
+  .table-scroll .acc-table.compact {
+    min-width: 440px;
+  }
+  .table-scroll .acc-table thead th {
+    hyphens: none;
+    overflow-wrap: normal;
+  }
+}
