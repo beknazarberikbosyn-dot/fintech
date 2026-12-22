@@ -1,5 +1,5 @@
 // Everything stays on the device (localStorage). Nothing about the user is sent
-// anywhere except the offer text when they explicitly ask the AI layer to read it.
+// anywhere except the offer text (with personal data masked) when they agree to the AI check.
 
 export function load<T>(key: string, fallback: T): T {
   try {
@@ -25,3 +25,6 @@ export type TrainerProgress = {
 };
 
 export const emptyProgress: TrainerProgress = { best: {}, className: "" };
+
+/** Whether the AI check may leave the device: ask every time (default), always, never. */
+export type AiMode = "ask" | "on" | "off";

@@ -1,6 +1,7 @@
 // Client for the LLM feature extractor (api/analyze.ts).
 // On GitHub Pages there is no /api, so set VITE_API_BASE to a Vercel deployment;
-// without it (or offline) Saq silently stays on rules.
+// without it (or offline) Saq stays on rules and says so.
+// The caller masks personal data first (lib/mask.ts) and asks the user.
 import type { Lang } from "./features";
 import type { Evidence, Quality } from "./verify";
 
@@ -25,7 +26,7 @@ export type AiResult = {
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "";
 
 export async function aiExtract(
-  input: { text?: string; image?: { data: string; mediaType: string } },
+  input: { text?: string; shotText?: string; image?: { data: string; mediaType: string } },
   lang: Lang,
   signal?: AbortSignal,
 ): Promise<AiResult | null> {
@@ -57,16 +58,4 @@ export async function aiExtract(
   } catch {
     return null;
   }
-}
-
-export function fileToBase64(file: File): Promise<{ data: string; mediaType: string }> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => {
-      const s = String(r.result);
-      resolve({ data: s.slice(s.indexOf(",") + 1), mediaType: file.type || "image/png" });
-    };
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(file);
-  });
 }

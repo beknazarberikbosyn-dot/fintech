@@ -237,7 +237,7 @@ describe("weak signals do not pile up into Stop", () => {
     expect(a.weakCapped).toBe(true);
     const weak = a.hits.reduce((s, h) => s + h.contribution, 0);
     expect(weak).toBeLessThanOrEqual(WEAK_CAP + 1e-9);
-    expect(a.verdict).toBe("safe");
+    expect(a.verdict).toBe("clear");
   });
   it("a real signal on top of weak ones still counts in full", () => {
     const a = analyze("Срочно! Лёгкий заработок, пиши в телеграм. Сдай карту в аренду.");
@@ -275,8 +275,10 @@ describe("interactions", () => {
     expect(a.verdict).toBe("stop");
   });
   it("Telegram alone is nothing; crypto alone is weak; crypto + promised return is a combination", () => {
-    expect(analyze("Пиши в телеграм").verdict).toBe("safe");
-    expect(analyze("Покупаю USDT").verdict).toBe("safe");
+    for (const t of ["Пиши в телеграм", "Покупаю USDT"]) {
+      expect(analyze(t).score).toBeLessThan(THRESHOLDS.check);
+      expect(analyze(t).verdict).toBe("unknown"); // too short to call it clear
+    }
     const a = analyze("Крипто-бот, доход 5% в день, пиши в телеграм");
     expect(a.hits.map((h) => h.feature.id)).toContain("combo_crypto_promise");
     expect(a.verdict).toBe("stop");

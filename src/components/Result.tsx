@@ -26,14 +26,81 @@ function ruDots(n: number) {
 
 const fmtPct = (x: number) => `${Math.round(x * 100).toLocaleString("ru-RU")}%`;
 
-/** Everything below the verdict: reasons, facts, actions, where to report. */
-export function ResultDetails({ a, aiUsed, ai }: { a: Analysis; aiUsed: boolean; ai?: { claimed: number; kept: number; passes: 0 | 1 | 2 } | null }) {
+/** One thing the user gave us and what happened to it. */
+export type SourceState = { kind: "typed" | "shot"; status: string; ok: boolean };
+
+/** How much was understood, apart from the risk itself. */
+function Confidence({ a, sources }: { a: Analysis; sources: SourceState[] }) {
+  const { t } = useT();
+  const c = t.flow.conf;
+  const u = a.understanding;
+  const signals = a.hits.filter((h) => h.contribution > 0 && h.feature.category !== "interaction").length;
+  const words = (xs: typeof u.raises) => xs.map((n) => t.flow.notes[n]).join("; ");
+  return (
+    <section className="confidence" aria-labelledby="conf-h">
+      <div>
+        <h2 id="conf-h" className="h2">
+          {c.title}: {c.level[u.level]}
+        </h2>
+        <p>
+          {c.line.replace("{s}", String(a.score)).replace("{c}", c.level[u.level])} {signals ? c.found.replace("{n}", String(signals)) : c.foundNone}
+        </p>
+        <p className="label index-note">{c.explain}</p>
+        {a.floored && <p className="label index-note">{c.floored}</p>}
+      </div>
+      <dl className="conf-notes">
+        {u.raises.length > 0 && (
+          <div>
+            <dt className="label">{c.up}</dt>
+            <dd>{words(u.raises)}</dd>
+          </div>
+        )}
+        {u.lowers.length > 0 && (
+          <div>
+            <dt className="label">{c.down}</dt>
+            <dd>{words(u.lowers)}</dd>
+          </div>
+        )}
+        <div>
+          <dt className="label">{t.flow.sources.title}</dt>
+          <dd>
+            <ul className="source-list">
+              {sources.map((s) => (
+                <li key={s.kind} className={s.ok ? "" : "miss"}>
+                  {t.flow.sources[s.kind]}: {s.status}
+                </li>
+              ))}
+            </ul>
+            {sources.filter((s) => s.ok).length === 2 && <p className="label">{t.flow.sources.both}</p>}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+/** Everything below the verdict: confidence, reasons, facts, actions, where to report. */
+export function ResultDetails({
+  a,
+  ai,
+  sources,
+  done,
+  onDone,
+}: {
+  a: Analysis;
+  ai: { claimed: number; kept: number; passes: 0 | 1 | 2 } | null;
+  sources: SourceState[];
+  done: Set<number>;
+  onDone: (i: number) => void;
+}) {
   const { t, lang } = useT();
-  const todo = t.todo[a.kind];
-  const showSim = a.kind !== "phishing";
+  const todo = a.verdict === "unknown" ? t.flow.todoUnknown : t.todo[a.kind];
+  const showSim = a.kind !== "phishing" && a.verdict !== "unknown";
   const groups = dotGroups(a);
 
   return (
+    <>
+    <Confidence a={a} sources={sources} />
     <div className={`details v-${a.verdict}`}>
       <section aria-labelledby="why-h" className="why">
         <div className="why-head">
@@ -44,7 +111,15 @@ export function ResultDetails({ a, aiUsed, ai }: { a: Analysis; aiUsed: boolean;
         </div>
         <p className="label index-note">{t.result.indexNote}</p>
         {a.reasons.length === 0 ? (
-          <p className="muted">{t.result.noReasons}</p>
+          <>
+            <p className="muted">{t.result.noReasons}</p>
+            {a.understanding.unresolved.length > 0 && (
+              <p>
+                {t.flow.askedFor} «{a.understanding.unresolved[0]}»
+              </p>
+            )}
+            {a.verdict === "unknown" && <p>{t.flow.unknownWhat}</p>}
+          </>
         ) : (
           <ol className="reasons">
             {a.reasons.map((h, i) => (
@@ -66,7 +141,9 @@ export function ResultDetails({ a, aiUsed, ai }: { a: Analysis; aiUsed: boolean;
                 ) : h.evidence ? (
                   <p className="quote">
                     <span className="visually-hidden">{t.result.found}: </span>«{h.evidence}»
-                    {(h.source === "ai" || h.origin === "screenshot") && (
+                    {(h.origins?.length ?? 0) > 1 ? (
+                      <span className="quote-src"> · {t.flow.sources.inBoth}</span>
+                    ) : (h.source === "ai" || h.origin === "screenshot") && (
                       <span className="quote-src">
                         {" "}
                         · {h.source === "ai" ? t.result.byAi : ""}
@@ -152,15 +229,18 @@ export function ResultDetails({ a, aiUsed, ai }: { a: Analysis; aiUsed: boolean;
         <h2 id="todo-h" className="h2">
           {t.result.todo}
         </h2>
+        <p className="label">{t.flow.doneHint}</p>
         <ol className="steps">
           {todo.map((s, i) => (
             <li key={i}>
-              <span className="step-dot" aria-hidden="true" />
-              <span>{s}</span>
+              <label className="step-check">
+                <input type="checkbox" checked={done.has(i)} onChange={() => onDone(i)} />
+                <span>{s}</span>
+              </label>
             </li>
           ))}
         </ol>
-        {a.verdict !== "safe" && (
+        {(a.verdict === "check" || a.verdict === "stop") && (
           <div className="report">
             <h3 className="label">{t.result.report}</h3>
             <ul>
@@ -184,7 +264,6 @@ export function ResultDetails({ a, aiUsed, ai }: { a: Analysis; aiUsed: boolean;
             {t.result.simulate} <Icon name="arrow" />
           </Link>
         )}
-        <p className="ai-note label">{aiUsed ? t.check.aiOn : t.check.aiOff}</p>
         {ai && (
           <p className="ai-note label">
             {t.check.aiChecked.replace("{n}", String(ai.claimed)).replace("{m}", String(ai.kept))}
@@ -193,6 +272,7 @@ export function ResultDetails({ a, aiUsed, ai }: { a: Analysis; aiUsed: boolean;
         )}
       </section>
     </div>
+    </>
   );
 }
 

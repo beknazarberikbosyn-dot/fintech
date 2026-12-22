@@ -20,7 +20,7 @@ describe("analyze", () => {
 
   it("an honest 0-0-12 installment is Safe", () => {
     const a = analyze(EXAMPLES.honest);
-    expect(a.verdict).toBe("safe");
+    expect(a.verdict).toBe("clear");
     expect(a.score).toBeLessThan(THRESHOLDS.check);
   });
 
@@ -55,7 +55,7 @@ describe("analyze", () => {
   });
 
   it("verdict thresholds", () => {
-    expect(verdictOf(THRESHOLDS.check - 1)).toBe("safe");
+    expect(verdictOf(THRESHOLDS.check - 1)).toBe("clear");
     expect(verdictOf(THRESHOLDS.check)).toBe("check");
     expect(verdictOf(THRESHOLDS.stop)).toBe("stop");
   });

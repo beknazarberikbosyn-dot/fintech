@@ -12,7 +12,7 @@ export function heldOutReport() {
   return {
     rows,
     stopRecall: scams.filter((r) => r.a.verdict === "stop").length / scams.length,
-    flagged: scams.filter((r) => r.a.verdict !== "safe").length / scams.length,
+    flagged: scams.filter((r) => r.a.verdict !== "clear").length / scams.length,
     falseStop: honest.filter((r) => r.a.verdict === "stop").length,
     falseCheck: honest.filter((r) => r.a.verdict === "check").length,
   };

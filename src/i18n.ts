@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Lang } from "./lib/features";
+import { flow } from "./i18n.flow";
 
 export type { Lang };
 
@@ -8,7 +9,7 @@ const ru = {
   brandTag: "второе мнение перед финансовым «да»",
   check: {
     kicker: "Тебе написали про деньги?",
-    title: "Вставь предложение. Saq скажет, стоит ли отвечать «да».",
+    title: "Вставь предложение. Saq покажет, что в нём настораживает.",
     titleShort: "Проверь, прежде чем сказать «да»",
     placeholder: "Например: «Сдай карту в аренду на неделю, платим 50 000 ₸, пиши в лс»",
     examples: "Примеры для проверки",
@@ -29,11 +30,13 @@ const ru = {
     shotUnreadable: "Скриншот плохо читается, поэтому ИИ не делал выводов. Вставь текст вручную или сделай чёткий снимок.",
     ocrConfirmed: "Цитаты со скриншота сверены с распознаванием на твоём устройстве: совпало {n}.",
     empty: "Вставь текст сообщения или объявления",
-    seconds: "Проверка занимает секунды. Текст не сохраняется на сервере.",
+    seconds: "Сначала Saq проверяет текст на твоём устройстве. В облако ничего не уходит без спроса.",
   },
-  verdict: { safe: "Безопасно", check: "Проверь ещё", stop: "Стоп" },
+  flow: flow.ru,
+  verdict: { clear: "Явных угроз не обнаружено", check: "Требуется проверка", stop: "Высокий риск", unknown: "Недостаточно данных" },
   verdictLine: {
-    safe: "Явных признаков схемы нет. Всё равно прочитай договор.",
+    clear: "Saq разобрал текст и не нашёл признаков известных схем. Это не гарантия: прочитай договор и проверь, кто пишет.",
+    unknown: "Saq не понял текст настолько, чтобы его оценить. Это не значит, что предложение безопасно.",
     check: "Есть тревожные признаки. Не плати и не отвечай, пока не проверишь.",
     stop: "Это похоже на схему. Не отвечай «да» и не передавай данные.",
   },
@@ -230,7 +233,7 @@ const kk: Dict = {
   brandTag: "қаржылық «иә» алдындағы екінші пікір",
   check: {
     kicker: "Саған ақша туралы жазды ма?",
-    title: "Ұсынысты осында қой. Saq «иә» деуге бола ма, жоқ па — айтып береді.",
+    title: "Ұсынысты осында қой. Saq одан не алаңдататынын көрсетеді.",
     titleShort: "«Иә» демес бұрын тексер",
     placeholder: "Мысалы: «Картаңды бір аптаға жалға бер, 50 000 ₸ төлейміз, жекеге жаз»",
     examples: "Тексеруге мысалдар",
@@ -251,11 +254,13 @@ const kk: Dict = {
     shotUnreadable: "Скриншот нашар оқылады, сондықтан ЖИ қорытынды жасаған жоқ. Мәтінді қолмен қой не анық сурет түсір.",
     ocrConfirmed: "Скриншоттағы дәйексөздер құрылғыңдағы тану нәтижесімен салыстырылды: сәйкесі {n}.",
     empty: "Хабарлама не хабарландыру мәтінін қой",
-    seconds: "Тексеру бірнеше секунд алады. Мәтін серверде сақталмайды.",
+    seconds: "Алдымен Saq мәтінді құрылғыңда тексереді. Бұлтқа сұрамай ештеңе кетпейді.",
   },
-  verdict: { safe: "Қауіпсіз", check: "Тағы тексер", stop: "Тоқта" },
+  flow: flow.kk,
+  verdict: { clear: "Айқын қауіп табылмады", check: "Тексеру керек", stop: "Жоғары тәуекел", unknown: "Дерек жеткіліксіз" },
   verdictLine: {
-    safe: "Схеманың айқын белгілері жоқ. Бәрібір шартты оқы.",
+    clear: "Saq мәтінді талдап, белгілі схемалардың белгісін таппады. Бұл кепілдік емес: шартты оқы және кім жазғанын тексер.",
+    unknown: "Saq мәтінді бағалай алатындай түсінбеді. Бұл ұсыныс қауіпсіз деген сөз емес.",
     check: "Алаңдатарлық белгілер бар. Тексермейінше төлеме және жауап берме.",
     stop: "Бұл схемаға ұқсайды. «Иә» деме, деректеріңді берме.",
   },
@@ -450,7 +455,7 @@ const en: Dict = {
   brandTag: "a second opinion before a financial yes",
   check: {
     kicker: "Someone wrote to you about money?",
-    title: "Paste the offer. Saq tells you whether to say yes.",
+    title: "Paste the offer. Saq shows what is alarming in it.",
     titleShort: "Check before you say yes",
     placeholder: "For example: \"Rent us your card for a week, we pay 50 000 ₸, DM me\"",
     examples: "Try an example",
@@ -471,11 +476,13 @@ const en: Dict = {
     shotUnreadable: "The screenshot is hard to read, so AI drew no conclusions. Paste the text or take a sharper screenshot.",
     ocrConfirmed: "Quotes from the screenshot were cross-checked with on-device text recognition: {n} matched.",
     empty: "Paste the message or ad text",
-    seconds: "Takes seconds. The text is not stored on a server.",
+    seconds: "Saq checks the text on your device first. Nothing goes to the cloud without asking.",
   },
-  verdict: { safe: "Safe", check: "Check more", stop: "Stop" },
+  flow: flow.en,
+  verdict: { clear: "No clear threats found", check: "Needs a check", stop: "High risk", unknown: "Not enough data" },
   verdictLine: {
-    safe: "No clear signs of a scheme. Still read the contract.",
+    clear: "Saq understood the text and found no signs of known schemes. That is no guarantee: read the contract and check who is writing.",
+    unknown: "Saq did not understand enough to judge this. It does not mean the offer is safe.",
     check: "Warning signs. Don't pay or reply until you've checked.",
     stop: "This looks like a scheme. Don't say yes and don't share any data.",
   },

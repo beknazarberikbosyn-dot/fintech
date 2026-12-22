@@ -210,10 +210,12 @@ export async function runPipeline(
   t: { transcribe?: TranscribeTransport; extract: (sources: Sources, remark?: string) => Promise<Raw> },
   userText: string,
   allowedIds: ReadonlySet<string>,
+  /** Screenshot text already read on the user's device: the picture itself never leaves it. */
+  readOnDevice?: string,
 ): Promise<PipelineResult> {
-  let screenshot: string | undefined;
+  let screenshot: string | undefined = readOnDevice?.trim() || undefined;
   let quality: Quality | undefined;
-  if (t.transcribe) {
+  if (t.transcribe && !screenshot) {
     const tr = await t.transcribe();
     quality = assessTranscript(tr);
     screenshot = (tr.text ?? "").trim();
