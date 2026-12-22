@@ -156,3 +156,12 @@ export function touchesYou(whole: string, text: string): string | null {
   if (C.account.test(norm) && (C.yours.test(norm) || C.lend.test(norm))) return norm.match(C.account)![0].replace(/^[^\p{L}]+/u, "");
   return null;
 }
+
+/** Every concept present in the text (input of the text model). */
+export function conceptFlags(norm: string): string[] {
+  const body = norm.split(/[!?\n]+|\.(?=\s|$)/).filter((x) => !WARNING.test(x)).join(". ");
+  const flags = (Object.keys(C) as Concept[]).filter((c) => C[c].test(body)) as string[];
+  if (body.length < norm.trim().length - 12) flags.push("warning");
+  if (unknownDomains(body).length) flags.push("domain");
+  return flags;
+}

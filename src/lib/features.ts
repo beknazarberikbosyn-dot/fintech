@@ -41,6 +41,7 @@ export type Category =
   | "loan_marketing"
   | "loan_cost"
   | "complaints"
+  | "likeness"
   | "bank_reference" // a bank is named: context only, never lowers the risk
   | "legitimacy" // signs of a real, regulated offer
   | "interaction"; // a combination of independent signals
@@ -858,6 +859,25 @@ export const FEATURES: Feature[] = [
       ru: "Этот аккаунт или номер уже встречался в других схемах. Чем больше разных схем, тем выше риск.",
       kk: "Бұл аккаунт не нөмір басқа схемаларда кездескен. Схема көп болған сайын тәуекел жоғары.",
       en: "This account or number already appeared in other schemes. The more distinct schemes, the higher the risk.",
+    },
+  },
+
+  {
+    id: "text_like",
+    weight: 0, // computed by the on-device text model, see textmodel.ts
+    category: "likeness",
+    strength: "moderate",
+    reliability: 0.7,
+    patterns: [],
+    label: {
+      ru: "Текст похож на собранные схемы",
+      kk: "Мәтін жиналған схемаларға ұқсайды",
+      en: "Reads like the schemes we collected",
+    },
+    why: {
+      ru: "Знакомой фразы нет, но набор слов похож на мошеннические предложения из нашего набора. Это сходство, а не доказательство: проверь, кто пишет и что просит.",
+      kk: "Таныс тіркес жоқ, бірақ сөздер біз жинаған алаяқтық ұсыныстарға ұқсайды. Бұл дәлел емес, ұқсастық қана: кім жазып, не сұрап тұрғанын тексер.",
+      en: "No known phrase, but the wording resembles the scam offers we collected. This is a resemblance, not proof: check who is writing and what they want.",
     },
   },
 

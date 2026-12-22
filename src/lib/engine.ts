@@ -26,7 +26,10 @@
 //   5. interactions add a bonus for typical combinations of independent signals;
 //   6. a moderate signal with nothing to balance it never ends up below
 //      "Needs a check" (CHECK_FLOOR);
-//   7. index = 100 · σ(BIAS + Σ contributions), clamped to 1–99.
+//   7. when no rule fires, a small on-device text model (textmodel.ts) may say
+//      "this reads like the schemes we collected": enough for "Needs a check",
+//      never for "High risk";
+//   8. index = 100 · σ(BIAS + Σ contributions), clamped to 1–99.
 
 import {
   BIAS,
@@ -46,7 +49,9 @@ import {
 import { normalizeForMatch } from "./normalize";
 import { conceptHits, CONCEPT_CONFIDENCE, touchesYou } from "./concepts";
 import { correctTypos, TYPO_FACTOR } from "./typos";
-import { understand, type Understanding } from "./understanding";
+import { likeness, type TextModel } from "./textmodel";
+import textModel from "../data/textmodel.json";
+import { understand, wordsOf, type Understanding } from "./understanding";
 import { extractContacts, lookupContacts, type Complaint } from "../data/complaints";
 
 export type Verdict = "clear" | "check" | "stop" | "unknown";
@@ -148,6 +153,11 @@ export const SOURCE_CONFIDENCE = {
   /** …and an independent on-device OCR also read those words. */
   ai_screenshot_ocr: 0.8,
 } as const;
+
+/** Shorter texts carry too little wording for the text model. */
+const MIN_MODEL_WORDS = 3;
+/** Above this similarity (but below the model threshold) Saq does not say "no clear threats". */
+const RESEMBLES = 0.5;
 
 export const sigmoid = (z: number) => 1 / (1 + Math.exp(-z));
 
@@ -456,6 +466,24 @@ export function analyzeParts(all: Part[], opts: AnalyzeOptions = {}): Analysis {
     seen.add(f.id);
   }
 
+  // Last layer, only when no rule sees a real warning sign: overall wording.
+  let resembles = false;
+  if (!drafts.some((d) => d.value > 0 && d.feature.strength !== "weak")) {
+    const model = textModel as TextModel;
+    for (const p of parts) {
+      const norm = normalizeForMatch(p.text);
+      if (wordsOf(norm).length < MIN_MODEL_WORDS) continue;
+      const like = likeness(correctTypos(norm)?.text ?? norm, model);
+      if (like.value > model.threshold) {
+        const f = FEATURE_BY_ID.text_like;
+        const factor = p.origin === "screenshot" ? SOURCE_CONFIDENCE.rules_screenshot : 1;
+        drafts.push({ feature: f, weight: 1.6, confidence: f.reliability * factor, value: 1.6 * f.reliability * factor, evidence: like.words.join(", ") || undefined, source: "rules", origin: p.origin, origins: [p.origin] });
+        break;
+      }
+      if (like.value > RESEMBLES) resembles = true;
+    }
+  }
+
   const hits = combine(drafts);
   const logit = BIAS + hits.reduce((s, h) => s + h.contribution, 0);
   // Never 0 or 100: a second opinion is not a certainty.
@@ -475,6 +503,7 @@ export function analyzeParts(all: Part[], opts: AnalyzeOptions = {}): Analysis {
   const understanding = understand(normalizeForMatch(joined), hits, {
     aiUsed: opts.aiUsed ?? aiList.length > 0,
     screenshot: opts.screenshot,
+    resembles,
     touches: touchesYou(normalizeForMatch(joined), joined),
   });
   const level = verdictOf(score);

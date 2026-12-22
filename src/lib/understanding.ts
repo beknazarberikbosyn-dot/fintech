@@ -21,6 +21,7 @@ export type ConfidenceNote =
   | "unresolved" // money, a card or data is asked for, but the rules do not see why
   | "screenshot_partial"
   | "screenshot_unread"
+  | "resembles" // the wording leans towards known schemes, but not enough to warn
   | "one_signal"
   | "mixed_signals" // risk and legitimacy signs together
   | "typo_match" // a signal was found only after fixing spelling
@@ -82,6 +83,8 @@ export function understand(
     screenshot?: "ok" | "partial" | "unread";
     /** Money, an account or data of the reader is mentioned (concepts.touchesYou). */
     touches?: string | null;
+    /** The text model leans towards "scheme" without reaching its threshold. */
+    resembles?: boolean;
   } = {},
 ): Understanding {
   const words = wordsOf(norm).length;
@@ -106,6 +109,7 @@ export function understand(
   else up("topic_known");
   if (!lang && words >= 3) down("unknown_language");
   if (unresolved.length && calm.length === 0) down("unresolved");
+  if (opts.resembles && calm.length === 0) down("resembles");
   if (opts.screenshot === "partial") down("screenshot_partial");
   if (opts.screenshot === "unread") down("screenshot_unread");
   if (real.some((h) => h.feature.strength === "strong")) up("strong_signal");
@@ -117,7 +121,7 @@ export function understand(
   if (!risk.length && calm.length) up("legit_signs");
 
   const enough =
-    words >= MIN_WORDS && topics.length > 0 && lang !== null && !lowers.includes("unresolved") && opts.screenshot !== "unread";
+    words >= MIN_WORDS && topics.length > 0 && lang !== null && !lowers.includes("unresolved") && !lowers.includes("resembles") && opts.screenshot !== "unread";
 
   // Two independent raises and nothing against = high. More against than for = low.
   const balance = raises.length - lowers.length;
