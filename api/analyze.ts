@@ -96,7 +96,7 @@ const LANG_NAME: Record<string, string> = { kk: "Kazakh", ru: "Russian", en: "En
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
 type ImageType = (typeof IMAGE_TYPES)[number];
 
-type Body = { text?: string; image?: { data: string; mediaType: string }; lang?: string };
+type Body = { text?: string; /** Screenshot text the browser read itself; sent instead of the image. */ shotText?: string; image?: { data: string; mediaType: string }; lang?: string };
 
 export async function POST(request: Request): Promise<Response> {
   let body: Body;
@@ -106,8 +106,9 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "bad json" }, { status: 400 });
   }
   const text = typeof body.text === "string" ? body.text.slice(0, 4000) : "";
-  const image = body.image;
-  if (!text && !image) return Response.json({ error: "text or image required" }, { status: 400 });
+  const shotText = typeof body.shotText === "string" ? body.shotText.slice(0, 3000) : "";
+  const image = shotText ? undefined : body.image;
+  if (!text && !image && !shotText) return Response.json({ error: "text or image required" }, { status: 400 });
   if (image && (!IMAGE_TYPES.includes(image.mediaType as ImageType) || image.data.length > 7_000_000)) {
     return Response.json({ error: "bad image" }, { status: 400 });
   }
@@ -150,7 +151,7 @@ export async function POST(request: Request): Promise<Response> {
   };
 
   try {
-    const r = await runPipeline({ transcribe, extract }, text, new Set(LLM_FEATURE_IDS));
+    const r = await runPipeline({ transcribe, extract }, text, new Set(LLM_FEATURE_IDS), shotText);
     return Response.json({
       status: r.status,
       transcript: r.transcript,

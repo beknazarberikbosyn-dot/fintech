@@ -17,14 +17,23 @@ export function Layout({ children }: { children: ReactNode }) {
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
 
-  const links = [
+  // One scenario first; the rest are extra modules.
+  const main = [
     { to: "/", label: t.nav.check },
+    { to: "/help", label: t.nav.help },
+  ];
+  const extra = [
     { to: "/simulate", label: t.nav.simulate },
     { to: "/trainer", label: t.nav.trainer },
     { to: "/investigate", label: t.nav.investigate },
     { to: "/accuracy", label: t.nav.accuracy },
-    { to: "/help", label: t.nav.help },
   ];
+  const inExtra = extra.some((l) => loc.pathname.startsWith(l.to));
+  const link = (l: { to: string; label: string }) => (
+    <NavLink key={l.to} to={l.to} end={l.to === "/"}>
+      {l.label}
+    </NavLink>
+  );
 
   return (
     <>
@@ -40,11 +49,11 @@ export function Layout({ children }: { children: ReactNode }) {
               <span className="brand-tag">{t.brandTag}</span>
             </NavLink>
             <nav className="nav" aria-label="Saq">
-              {links.map((l) => (
-                <NavLink key={l.to} to={l.to} end={l.to === "/"}>
-                  {l.label}
-                </NavLink>
-              ))}
+              {main.map(link)}
+              <details className="more" key={loc.pathname}>
+                <summary aria-current={inExtra ? "page" : undefined}>{t.flow.more}</summary>
+                <div className="more-menu">{extra.map(link)}</div>
+              </details>
             </nav>
             <div className="lang" role="group" aria-label={t.lang}>
               {LANGS.map((l) => (
@@ -66,11 +75,9 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
           {open && (
             <nav id="sheet" className="sheet" aria-label="Saq">
-              {links.map((l) => (
-                <NavLink key={l.to} to={l.to} end={l.to === "/"}>
-                  {l.label}
-                </NavLink>
-              ))}
+              {main.map(link)}
+              <p className="label">{t.flow.modules.title}</p>
+              {extra.map(link)}
             </nav>
           )}
         </div>

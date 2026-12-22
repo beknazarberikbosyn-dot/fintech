@@ -2,6 +2,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Verdict } from "../lib/engine";
 
+/** "safe" is only for the trainer and simulator (a right answer, enough money), never for an offer. */
+export type Tone = Verdict | "safe";
+
 const prefersReducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -160,10 +163,14 @@ export function DotBar({ value, max = 4, dots = 16, tone = "var(--v, var(--mark)
 }
 
 /** Verdict glyphs, drawn in the same dot language (never colour alone). */
-export function VerdictGlyph({ verdict, size = 28 }: { verdict: Verdict; size?: number }) {
+export function VerdictGlyph({ verdict, size = 28 }: { verdict: Tone; size?: number }) {
   const dots: [number, number][] =
     verdict === "safe"
       ? [[6, 15], [9, 18], [12, 21], [16, 17], [20, 13], [24, 9]]
+      : verdict === "clear"
+        ? [[6, 11], [11, 11], [16, 11], [21, 11], [26, 11], [6, 19], [11, 19], [16, 19], [21, 19], [26, 19]]
+      : verdict === "unknown"
+        ? [[10, 9], [13, 6], [18, 6], [21, 9], [20, 13], [16, 16], [16, 24]]
       : verdict === "check"
         ? [[4, 15], [8, 11], [13, 9], [18, 9], [23, 11], [27, 15], [8, 19], [13, 21], [18, 21], [23, 19]]
         : [[6, 15], [10, 15], [14, 15], [18, 15], [22, 15], [26, 15]];

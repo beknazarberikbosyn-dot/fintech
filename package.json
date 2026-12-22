@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "eval": "esbuild scripts/eval.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/saq-eval.mjs && node node_modules/.cache/saq-eval.mjs",
+    "eval:ai": "esbuild scripts/eval-ai.ts --bundle --platform=node --format=esm --log-level=warning --packages=external --outfile=node_modules/.cache/saq-eval-ai.mjs && node node_modules/.cache/saq-eval-ai.mjs",
+    "train": "esbuild scripts/train-text.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/saq-train.mjs && node node_modules/.cache/saq-train.mjs",
     "test": "vitest run",
     "check": "tsc -b && vitest run && npm run eval"
   },

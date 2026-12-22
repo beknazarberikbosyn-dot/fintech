@@ -110,10 +110,22 @@ Structural issues:
 
 ---
 
+## Stage 4 — honest verdicts, separate confidence, independent sets
+
+- Verdicts are now clear / check / stop / unknown. A text the rules do not understand is "not enough data", not "safe".
+- Risk index and confidence of the analysis are separate (`understanding.ts`).
+- Typed text and screenshot text are analysed separately and merged once (`analyzeParts`).
+- Nothing leaves the device without consent; personal data is masked first (`mask.ts`, `Redact.tsx`).
+- Three rule layers: phrases, combinations of meanings (`concepts.ts`), a small on-device text model (`textmodel.ts`, "needs a check" at most).
+- Independent runs, each on a set new to that version: 22/66, 25/62, 40/61 schemes caught; false alarms 0/30, 4/30, 1/30. The target (90% / 10%) is **not met**. The sets come from the same authors, so real messages may do worse.
+- `heldout.ts` and `firstcheck.ts` were opened and became development data.
+
+---
+
 ## Open items
 
 1. Collect real, labelled messages (CustDev screenshots) and calibrate the index (e.g. Platt / isotonic); until then `probability` stays `null`.
-2. Rules misses listed in Stage 2.
+2. A third of the independent schemes is still not caught (Stage 4); loans and pyramids are weakest. Rules + AI is not measured yet (`npm run eval:ai`, needs a key).
 3. A real verified-bank-link source (registry of licensed organisations) for `source: "verified"`.
 4. The stray empty file `ирмрм` at the repository root was left untouched.
 5. Spec sections after §3.1 were not received.

@@ -1,5 +1,5 @@
 // Saq service worker: app shell + runtime cache, so checks, the simulator and the trainer work offline.
-const CACHE = "saq-v1";
+const CACHE = "saq-v2";
 // Paths are relative to the SW scope, so the app works at "/" (Vercel) and "/socialtech/" (GitHub Pages).
 const BASE = new URL(self.registration.scope).pathname;
 const SHELL = ["", "index.html", "manifest.webmanifest", "icon.svg"].map((p) => BASE + p);

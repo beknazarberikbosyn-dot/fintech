@@ -1,13 +1,29 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { EXAMPLES, useT } from "../i18n";
-import { analyze, dotGroups, type Analysis } from "../lib/engine";
-import { aiExtract, fileToBase64 } from "../lib/ai";
+import { analyzeParts, dotGroups, type AiEvidence, type Analysis, type Part } from "../lib/engine";
+import { aiExtract } from "../lib/ai";
 import { ocrImage } from "../lib/ocr";
-import { ocrAgreement } from "../lib/verify";
+import { maskPersonal, type MaskKind } from "../lib/mask";
+import { assessTranscript, ocrAgreement } from "../lib/verify";
+import { load, save, type AiMode } from "../lib/store";
 import { DotField, Icon } from "../components/Marks";
-import { ResultDetails, VerdictLine } from "../components/Result";
+import { encodeImage, Redact, type RedactHandle } from "../components/Redact";
+import { ResultDetails, VerdictLine, type SourceState } from "../components/Result";
+import { Steps } from "../components/Steps";
 
 type Example = keyof typeof EXAMPLES;
+/** The screenshot is a source of its own. Its text never replaces what the user typed. */
+type Shot = {
+  file: File;
+  text: string;
+  readBy: "ocr" | "ai" | null;
+  state: "reading" | "ok" | "partial" | "unread";
+  /** Raw on-device reading, kept to cross-check quotes the AI finds. */
+  ocr: string | null;
+};
+type Cloud = { state: "none" | "sending" | "sent" | "failed"; what?: string };
+type AiPart = { evidence: AiEvidence[]; claimed: number; kept: number; passes: 0 | 1 | 2 };
 
 const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -19,115 +35,166 @@ function autoGrow(el: HTMLTextAreaElement) {
 
 export function Check() {
   const { t, lang } = useT();
+  const f = t.flow;
   const [text, setText] = useState("");
-  const [image, setImage] = useState<{ data: string; mediaType: string; name: string } | null>(null);
+  const [shot, setShot] = useState<Shot | null>(null);
   const [result, setResult] = useState<Analysis | null>(null);
-  const [aiUsed, setAiUsed] = useState(false);
-  const [aiInfo, setAiInfo] = useState<{ claimed: number; kept: number; passes: 0 | 1 | 2 } | null>(null);
-  /** The text in the box came from a screenshot and the user has not edited it yet. */
-  const [shot, setShot] = useState<{ unreadable: boolean; ocrConfirmed: number | null } | null>(null);
-  /** On-device OCR of the attached screenshot, started when the file is picked. */
-  const ocrRef = useRef<Promise<string | null> | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [ai, setAi] = useState<AiPart | null>(null);
+  const [cloud, setCloud] = useState<Cloud>({ state: "none" });
+  const [mode, setMode] = useState<AiMode>(() => load<AiMode>("aiMode", "ask"));
+  const [offer, setOffer] = useState(false);
+  const [done, setDone] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
   const [runId, setRunId] = useState(0);
   const [example, setExample] = useState<Example | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
+  const redactRef = useRef<RedactHandle>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const pickRef = useRef(0);
+
   useEffect(() => {
     if (areaRef.current) autoGrow(areaRef.current);
   }, [text]);
-  const abortRef = useRef<AbortController | null>(null);
-
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  async function run(source = text, img = image) {
+  const toResult = () =>
+    requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }));
+
+  /** Every source is analysed separately, then the evidence is merged (engine.analyzeParts). */
+  function judge(typed: string, s: Shot | null, extra: AiPart | null) {
+    const parts: Part[] = [
+      { text: typed, origin: "user_text" },
+      { text: s?.text ?? "", origin: "screenshot" },
+    ];
+    setAi(extra);
+    setResult(
+      analyzeParts(parts, {
+        aiEvidence: extra?.evidence,
+        aiUsed: Boolean(extra),
+        screenshot: !s ? undefined : s.text ? (s.state === "partial" ? "partial" : "ok") : "unread",
+      }),
+    );
+    setRunId((n) => n + 1);
+  }
+
+  function run(typed = text, s = shot) {
     setError("");
     abortRef.current?.abort();
-    if (!source.trim() && !img) {
+    setCloud({ state: "none" });
+    setDone(new Set());
+    setOffer(false);
+    if (!typed.trim() && !s) {
       setError(t.check.empty);
       return;
     }
-    // 1. Rules first: instant, offline, explainable.
-    if (source.trim()) {
-      setResult(analyze(source));
-      setAiUsed(false);
-      setAiInfo(null);
-      setShot(null);
-      setRunId((n) => n + 1);
-      requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }));
+    // 1. Rules on the device: instant, offline, explainable.
+    if (typed.trim() || s?.text) {
+      judge(typed, s, null);
+      toResult();
     } else {
       setResult(null);
+      if (mode === "off") setError(f.privacy.needAi);
     }
-    // 2. AI layer: reads screenshots and slang, adds features; never sets the score itself.
+    // 2. The AI only with permission.
+    if (mode === "on") void sendToAi(typed, s);
+    else if (mode === "ask" && navigator.onLine !== false) setOffer(true);
+  }
+
+  const wantsImage = (s: Shot | null) => Boolean(s && !(s.text && s.readBy));
+
+  async function sendToAi(typed = text, s = shot) {
+    const typedMasked = maskPersonal(typed).text.trim();
+    const shotMasked = s?.text ? maskPersonal(s.text).text : "";
+    const image = wantsImage(s) ? (redactRef.current?.image() ?? (await encodeImage(s!.file))) : null;
+    if (!typedMasked && !shotMasked && !image) return;
+    setOffer(false);
+    const chars = typedMasked.length + shotMasked.length;
+    const what = [chars ? f.privacy.whatText.replace("{n}", String(chars)) : "", image ? f.privacy.whatImage : ""].filter(Boolean).join(f.privacy.and);
+    setCloud({ state: "sending", what });
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    setBusy(true);
-    const ai = await aiExtract({ text: source || undefined, image: img ? { data: img.data, mediaType: img.mediaType } : undefined }, lang, ctrl.signal);
+    const r = await aiExtract({ text: typedMasked || undefined, shotText: shotMasked || undefined, image: image ?? undefined }, lang, ctrl.signal);
     if (ctrl.signal.aborted) return;
-    setBusy(false);
-    const typed = source.trim();
-    if (ai && ai.status === "unreadable") {
-      // The transcription failed the quality check: no AI findings, say so.
-      setShot({ unreadable: true, ocrConfirmed: null });
-      if (!typed) setResult(null);
+    if (!r) {
+      setCloud({ state: "failed" });
+      if (s && !s.text) {
+        const failed: Shot = { ...s, state: "unread" };
+        setShot(failed);
+        if (typed.trim()) judge(typed, failed, null);
+        else setError(f.privacy.needAi);
+      }
       return;
     }
-    if (ai) {
-      // Quotes found only in the screenshot transcription: did the on-device OCR read them too?
-      const ocrText = img ? await (ocrRef.current ?? Promise.resolve(null)) : null;
-      if (ctrl.signal.aborted) return;
-      const evidence = ai.evidence.map((e) => ({
-        ...e,
-        ocrConfirmed: e.origin === "screenshot" && ocrText ? ocrAgreement(e.quote, ocrText) : false,
-      }));
-      const merged = typed ? source : ai.transcript;
-      if (!typed) setText(ai.transcript);
-      setResult(analyze(merged, { aiEvidence: evidence, textOrigin: typed ? "user_text" : "screenshot" }));
-      setAiUsed(true);
-      setAiInfo({ claimed: ai.claimed, kept: ai.evidence.length, passes: ai.passes });
-      setShot(
-        img
-          ? { unreadable: false, ocrConfirmed: ocrText ? evidence.filter((e) => e.ocrConfirmed).length : null }
-          : null,
-      );
-      setRunId((n) => n + 1);
-      requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }));
-    } else if (!typed) {
-      // No AI (offline, no server): fall back to on-device OCR + rules, if the browser can read images.
-      const ocrText = img ? await (ocrRef.current ?? Promise.resolve(null)) : null;
-      if (ctrl.signal.aborted) return;
-      if (ocrText) {
-        setText(ocrText);
-        setResult(analyze(ocrText, { textOrigin: "screenshot" }));
-        setShot({ unreadable: false, ocrConfirmed: null });
-        setRunId((n) => n + 1);
-      } else {
-        setError(t.check.screenshotHint);
-      }
+    setCloud({ state: "sent", what });
+    let next = s;
+    if (s && image) {
+      const partial = r.quality?.legibility === "partial" || (r.quality?.unreadableShare ?? 0) > 0.1;
+      next = r.status === "unreadable" ? { ...s, state: "unread" } : { ...s, text: r.transcript, readBy: "ai", state: partial ? "partial" : "ok" };
+      setShot(next);
     }
+    if (r.status === "unreadable" && !typed.trim()) {
+      setError(t.check.shotUnreadable);
+      return;
+    }
+    const evidence = r.evidence.map((e) => ({ ...e, ocrConfirmed: e.origin === "screenshot" && s?.ocr ? ocrAgreement(e.quote, s.ocr) : false }));
+    judge(typed, next, { evidence, claimed: r.claimed, kept: r.evidence.length, passes: r.passes });
+    toResult();
   }
 
   function pickExample(k: Example) {
     setExample(k);
     setText(EXAMPLES[k]);
-    setImage(null);
+    setShot(null);
     run(EXAMPLES[k], null);
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
+    const file = e.target.files?.[0];
     e.target.value = "";
-    if (!f) return;
-    ocrRef.current = ocrImage(f);
-    const img = { ...(await fileToBase64(f)), name: f.name };
-    setImage(img);
+    if (!file) return;
+    const id = ++pickRef.current;
     setExample(null);
-    run(text, img);
+    setResult(null);
+    setOffer(false);
+    setShot({ file, text: "", readBy: null, state: "reading", ocr: null });
+    // Try the device's own text recognition first: then the picture never has to leave it.
+    const ocr = await ocrImage(file);
+    if (id !== pickRef.current) return;
+    const good = Boolean(ocr && assessTranscript({ text: ocr, legibility: "good" }).ok);
+    const next: Shot = { file, text: good ? ocr! : "", readBy: good ? "ocr" : null, state: good ? "ok" : "unread", ocr };
+    setShot(next);
+    run(text, next);
   }
+
+  function changeMode(m: AiMode) {
+    setMode(m);
+    save("aiMode", m);
+    if (m !== "ask") setOffer(false);
+  }
+
+  const sources: SourceState[] = [];
+  if (result) {
+    if (text.trim()) sources.push({ kind: "typed", status: f.sources.typedOk, ok: true });
+    if (shot) {
+      const status =
+        shot.state === "partial"
+          ? f.sources.shotPartial
+          : shot.text
+            ? shot.readBy === "ai"
+              ? f.sources.shotAi
+              : f.sources.shotOcr
+            : offer || cloud.state === "sending"
+              ? f.sources.shotWait
+              : f.sources.shotFail;
+      sources.push({ kind: "shot", status, ok: Boolean(shot.text) });
+    }
+  }
+  const step = !result ? (text.trim() || shot ? 1 : 0) : done.size ? 4 : 3;
 
   return (
     <div className="wrap">
+      <Steps at={step} />
       <div className="check-grid">
         <section className="check-input" aria-labelledby="check-h">
           <h1 id="check-h" className="check-title">
@@ -152,7 +219,6 @@ export function Check() {
               onChange={(e) => {
                 setText(e.target.value);
                 setExample(null);
-                setShot(null);
               }}
               placeholder={t.check.placeholder}
               rows={5}
@@ -160,21 +226,34 @@ export function Check() {
               aria-describedby="offer-note"
               aria-invalid={Boolean(error) || undefined}
             />
-            {image && (
-              <p className="attached label">
-                <Icon name="image" size={16} /> {image.name}
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() => {
-                    setImage(null);
-                    ocrRef.current = null;
-                  }}
-                  aria-label="×"
-                >
-                  ×
-                </button>
-              </p>
+            {shot && (
+              <div className="shot">
+                <p className="attached label">
+                  <Icon name="image" size={16} /> {shot.file.name}
+                  {shot.state === "reading" && <span role="status">{t.check.reading}</span>}
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => {
+                      pickRef.current++;
+                      setShot(null);
+                      setOffer(false);
+                    }}
+                    aria-label="×"
+                  >
+                    ×
+                  </button>
+                </p>
+                {shot.text && (
+                  <div className="shot-text">
+                    <label htmlFor="shot-text" className="label">
+                      {f.sources.shotText}
+                    </label>
+                    <textarea id="shot-text" rows={4} value={shot.text} spellCheck={false} onChange={(e) => setShot({ ...shot, text: e.target.value, state: "ok" })} />
+                    <p className="label note">{f.sources.shotTextHint}</p>
+                  </div>
+                )}
+              </div>
             )}
             <div className="paste-actions">
               <label className="btn ghost small file-btn">
@@ -182,25 +261,31 @@ export function Check() {
                 {t.check.screenshot}
                 <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onFile} className="visually-hidden" />
               </label>
-              <button type="submit" className="btn check-btn" disabled={busy && !result}>
-                {busy && !result ? t.check.reading : t.check.submit}
+              <button type="submit" className="btn check-btn" disabled={cloud.state === "sending" || shot?.state === "reading"}>
+                {t.check.submit}
               </button>
             </div>
           </form>
-          {shot && (
-            <p className="label note" role="status">
-              {shot.unreadable ? t.check.shotUnreadable : t.check.shotRead}
-              {shot.ocrConfirmed !== null && !shot.unreadable && ` ${t.check.ocrConfirmed.replace("{n}", String(shot.ocrConfirmed))}`}
-            </p>
-          )}
           {error && (
             <p className="form-error" role="alert">
               {error}
             </p>
           )}
+          {offer && <AiOffer typed={text} shot={shot} needImage={wantsImage(shot)} redactRef={redactRef} onSend={() => void sendToAi()} onSkip={() => setOffer(false)} />}
+          <CloudState cloud={cloud} />
           <p id="offer-note" className="label note">
             {t.check.seconds}
           </p>
+          <label className="ai-mode label">
+            {f.privacy.mode}
+            <select value={mode} onChange={(e) => changeMode(e.target.value as AiMode)}>
+              {(["ask", "on", "off"] as AiMode[]).map((m) => (
+                <option key={m} value={m}>
+                  {f.privacy[m]}
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="examples" role="group" aria-label={t.check.examples}>
             <span className="label">{t.check.examples}</span>
             <div className="chips">
@@ -234,15 +319,98 @@ export function Check() {
               <p className="muted">{t.result.idle}</p>
             </div>
           )}
-          {busy && result && (
-            <p className="ai-busy label" role="status">
-              <Icon name="spark" size={16} /> {t.check.refining}
-            </p>
-          )}
         </section>
       </div>
 
-      {result && <ResultDetails a={result} aiUsed={aiUsed} ai={aiInfo} />}
+      {result && (
+        <ResultDetails
+          a={result}
+          ai={ai}
+          sources={sources}
+          done={done}
+          onDone={(i) =>
+            setDone((d) => {
+              const n = new Set(d);
+              if (!n.delete(i)) n.add(i);
+              return n;
+            })
+          }
+        />
+      )}
+
+      <section className="modules" aria-labelledby="mod-h">
+        <h2 id="mod-h" className="h2">
+          {f.modules.title}
+        </h2>
+        <ul>
+          {(["simulate", "trainer", "investigate", "accuracy"] as const).map((k) => (
+            <li key={k}>
+              <Link to={`/${k}`}>{t.nav[k]}</Link>
+              <span className="muted">{f.modules[k]}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
+  );
+}
+
+/** Where the data is right now. Always visible, never just a colour. */
+function CloudState({ cloud }: { cloud: Cloud }) {
+  const { t } = useT();
+  const p = t.flow.privacy;
+  const label =
+    cloud.state === "sending" ? `${p.sending}: ${cloud.what}` : cloud.state === "sent" ? p.sent.replace("{what}", cloud.what ?? "") : cloud.state === "failed" ? p.failed : p.onDevice;
+  return (
+    <p className={`cloud-state label ${cloud.state}`} role="status">
+      <Icon name={cloud.state === "sending" || cloud.state === "sent" ? "spark" : "shield"} size={16} /> {label}
+    </p>
+  );
+}
+
+/** Exactly what would leave the device, before it does. */
+function AiOffer({
+  typed,
+  shot,
+  needImage,
+  redactRef,
+  onSend,
+  onSkip,
+}: {
+  typed: string;
+  shot: Shot | null;
+  needImage: boolean;
+  redactRef: React.Ref<RedactHandle>;
+  onSend: () => void;
+  onSkip: () => void;
+}) {
+  const { t } = useT();
+  const p = t.flow.privacy;
+  const a = maskPersonal(typed);
+  const b = maskPersonal(shot?.text ?? "");
+  const kinds = new Set([...Object.keys(a.counts), ...Object.keys(b.counts)] as MaskKind[]);
+  const preview = [a.text.trim(), b.text.trim()].filter(Boolean).join("\n\n");
+  return (
+    <section className="slab ai-offer" aria-labelledby="ai-h">
+      <h2 id="ai-h" className="ai-offer-h">
+        {p.offerTitle}
+      </h2>
+      <p className="muted">{p.offerText}</p>
+      {preview && (
+        <>
+          <pre className="ai-preview">{preview}</pre>
+          <p className="label">{kinds.size ? p.masked.replace("{list}", [...kinds].map((k) => p.kinds[k]).join(", ")) : p.maskedNone}</p>
+        </>
+      )}
+      {shot && (needImage ? <Redact ref={redactRef} file={shot.file} alt={t.flow.sources.shot} /> : <p className="label">{p.ocrInstead}</p>)}
+      <div className="ai-offer-actions">
+        <button type="button" className="btn small" onClick={onSend}>
+          {p.send}
+        </button>
+        <button type="button" className="btn ghost small" onClick={onSkip}>
+          {p.skip}
+        </button>
+      </div>
+    </section>
   );
 }

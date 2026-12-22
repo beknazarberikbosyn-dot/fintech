@@ -1,8 +1,6 @@
-// HELD-OUT test offers, written by hand AFTER the rules were changed and
-// frozen before the first run. They are NOT used to tune patterns or weights:
-// a miss here is reported in README / docs/AUDIT.md, not fixed by adding the
-// exact words to a regex. Still synthetic (no real user messages yet) and
-// written by the same team, so the numbers are an optimistic estimate.
+// The OLD held-out set (first run: 16 of 28 schemes got "Stop"). It has been
+// opened: its misses were used to write new rules, so it is development data
+// now (devset.ts). The independent set is finalset.ts.
 
 export type HeldOut = { text: string; scam: boolean; note: string };
 
