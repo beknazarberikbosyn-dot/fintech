@@ -2,12 +2,14 @@
 // Numbers on this set say "we fixed what we saw", not "Saq works on new text".
 // For that see finalset.ts, which is never used for tuning.
 //
-// It has two parts:
+// It has three parts:
 //   - DEV: written for this round: languages, mixed speech, typos, short messages;
 //   - HELD_OUT (heldout.ts): the old held-out set. Its misses were opened and
-//     used to write new rules, so from now on it is development data too.
+//     used to write new rules, so from now on it is development data too;
+//   - FIRST_CHECK (firstcheck.ts): the first independent check, opened after its run.
 import type { Lang } from "../lib/features";
 import { HELD_OUT } from "./heldout";
+import { FIRST_CHECK } from "./firstcheck";
 
 export type SetLang = Lang | "mix";
 export type SchemeCategory = "dropper" | "phishing" | "pyramid" | "job" | "loan" | "honest";
@@ -114,4 +116,4 @@ export const OLD_HELD_OUT: Labeled[] = HELD_OUT.map((h) => ({
   cat: h.scam ? (CAT.find(([rx]) => rx.test(h.note))?.[1] ?? "phishing") : "honest",
 }));
 
-export const DEV_ALL: Labeled[] = [...DEV, ...OLD_HELD_OUT];
+export const DEV_ALL: Labeled[] = [...DEV, ...OLD_HELD_OUT, ...FIRST_CHECK];

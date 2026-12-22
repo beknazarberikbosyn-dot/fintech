@@ -44,6 +44,7 @@ import {
   type SchemeKind,
 } from "./features";
 import { normalizeForMatch } from "./normalize";
+import { conceptHits, CONCEPT_CONFIDENCE, touchesYou } from "./concepts";
 import { correctTypos, TYPO_FACTOR } from "./typos";
 import { understand, type Understanding } from "./understanding";
 import { extractContacts, lookupContacts, type Complaint } from "../data/complaints";
@@ -80,6 +81,8 @@ export type Hit = {
   origins?: EvidenceOrigin[];
   /** Found only after correcting a spelling mistake. */
   typo?: boolean;
+  /** Found by a combination of meanings, not by a known phrase (concepts.ts). */
+  concept?: boolean;
   /** Why the contribution is smaller than weight × confidence, if it is. */
   adjusted?: "grouped" | "weak_capped" | "calm_capped" | "neutralized";
 };
@@ -167,7 +170,8 @@ const PERIOD_BEFORE: [RegExp, RateInfo["period"]][] = [
   [/(каждый\s+месяц|ежемесячно|ай\s+сайын|айына|monthly|every\s+month)\s+(\p{L}+\s+)?$/iu, "month"],
 ];
 const PER_YEAR = { day: 365, week: 52, month: 12, year: 1 } as const;
-const LOAN_WORDS = /(займ|заём|кредит|микрокредит|несие|loan|переплат|ставк\p{L}*\s+по\s+займ|мфо)/iu;
+const INVEST_WORDS = /(инвест|влож|вклад|депозит|доход|прибыл|табыс|пайда|салсаң|invest|profit|deposit)/iu;
+const LOAN_WORDS = /(займ|заём|за[её]м|под\s+расписк|кредит|микрокредит|несие|loan|переплат|ставк\p{L}*\s+по\s+займ|мфо)/iu;
 
 export function extractRate(text: string): RateInfo | undefined {
   let best: RateInfo | undefined;
@@ -182,7 +186,7 @@ export function extractRate(text: string): RateInfo | undefined {
     // "0-0-12" style numbers never reach here (no % sign).
     const annual = rate * PER_YEAR[period];
     const around = text.slice(Math.max(0, (m.index ?? 0) - 60), (m.index ?? 0) + 60);
-    const side: RateInfo["side"] = LOAN_WORDS.test(around) ? "cost" : "return";
+    const side: RateInfo["side"] = (LOAN_WORDS.test(around) || (LOAN_WORDS.test(text) && !INVEST_WORDS.test(text))) ? "cost" : "return";
     const info: RateInfo = { rate, period, annual, side, raw: (m[0] + tail.split(/[.,;!\n]/)[0]).trim() };
     if (!best || info.annual > best.annual) best = info;
   }
@@ -385,6 +389,15 @@ function collect(part: Part): { drafts: Draft[]; banks: string[]; rate?: RateInf
     add(FEATURE_BY_ID.loan_overpay, w, factor, rate.raw);
   }
 
+  // Second layer: combinations of meanings, for wordings no pattern lists.
+  const known = new Set(drafts.map((d) => d.feature.id));
+  for (const c of conceptHits(fixed?.text ?? norm, fixed?.text ?? text)) {
+    const f = FEATURE_BY_ID[c.feature];
+    if (known.has(f.id)) continue;
+    add(f, f.weight || 2.6, CONCEPT_CONFIDENCE * c.k * factor, c.quote, Boolean(fixed) || undefined);
+    drafts[drafts.length - 1].concept = true;
+  }
+
   // Complaint base: graph signal (distinct schemes per contact).
   const contacts = extractContacts(text);
   const complaints = lookupContacts(contacts);
@@ -462,6 +475,7 @@ export function analyzeParts(all: Part[], opts: AnalyzeOptions = {}): Analysis {
   const understanding = understand(normalizeForMatch(joined), hits, {
     aiUsed: opts.aiUsed ?? aiList.length > 0,
     screenshot: opts.screenshot,
+    touches: touchesYou(normalizeForMatch(joined), joined),
   });
   const level = verdictOf(score);
   const rates = read.map((r) => r.rate).filter((r): r is RateInfo => Boolean(r));
@@ -500,6 +514,7 @@ export function combine(drafts: Draft[]): Hit[] {
     origin: d.origin,
     origins: d.origins,
     typo: d.typo,
+    concept: d.concept,
   }));
   const risk = out.filter((h) => h.contribution > 0);
   const calm = out.filter((h) => h.contribution < 0);

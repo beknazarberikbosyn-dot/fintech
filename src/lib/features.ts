@@ -158,7 +158,7 @@ export const FEATURES: Feature[] = [
       re("шот\\p{L}*\\s+аш\\p{L}*\\s+(\\S+\\s+){0,3}(бер|сат)"),
       re("(give|share|send)\\s+(\\S+\\s+){0,2}(login|password|access\\s+to\\s+your)"),
       re("(open|register)\\s+(\\S+\\s+){0,3}account\\s+(\\S+\\s+){0,3}(give|hand|sell)"),
-      re("(ищ\\p{L}*|нужен|нужны|нужно)\\s+(\\S+\\s+){0,2}(человек|люди|люд\\p{L}*|владел\\p{L}*)\\s+(\\S+\\s+){0,1}(с|у\\s+кого)\\s+(\\S+\\s+){0,2}(карт|сч[её]т|каспи|kaspi|халык|halyk)"),
+      re("(ищ\\p{L}*|нужен|нужны|нужно)\\s+(\\S+\\s+){0,2}(человек|люди|люд\\p{L}*|ребят\\p{L}*|студент\\p{L}*|парн\\p{L}*|девуш\\p{L}*|владел\\p{L}*)\\s+(\\S+\\s+){0,3}(с|у\\s+кого)\\s+(\\S+\\s+){0,2}(карт|сч[её]т|каспи|kaspi|халык|halyk)"),
       re("(прогна|прокрут|провест|прол)\\p{L}*\\s+(\\S+\\s+){0,4}(деньг|сумм|средств|плат[её]ж|через\\s+(него|нее|карт|сч))"),
       re("(let\\s+us|we('ll)?|i('ll)?)\\s+use\\s+your\\s+(\\S+\\s+){0,1}(account|card)"),
       re("people\\s+with\\s+(\\S+\\s+){0,3}(bank\\s+)?(accounts?|cards?)"),
@@ -937,7 +937,7 @@ export const FEATURES: Feature[] = [
     category: "legitimacy",
     strength: "moderate",
     reliability: 0.85,
-    patterns: [re("(кфгд|гарантировани\\p{L}*\\s+депозит|депозиттерге\\s+кепілдік|қдкқ|deposit\\s+insurance)")],
+    patterns: [re("(кфгд|гарантировани\\p{L}*\\s+депозит|депозиттерге\\s+кепілдік|қдкқ|deposit\\s+(insurance|guarantee)|кепілдендірілген)")],
     label: {
       ru: "Вклад застрахован КФГД",
       kk: "Салым ҚДКҚ-да сақтандырылған",
@@ -958,7 +958,7 @@ export const FEATURES: Feature[] = [
     reliability: 0.75,
     negatable: true,
     patterns: [
-      re("(договор|гэсв|годов\\p{L}*\\s+эффективн\\p{L}*\\s+ставк|трудов\\p{L}*\\s+договор|оферт)"),
+      re("(договор(?!н|ил|ен|яй)|гэсв|годов\\p{L}*\\s+эффективн\\p{L}*\\s+ставк|трудов\\p{L}*\\s+договор|оферт)"),
       re("(шарт|жтм|еңбек\\s+шарты)"),
       re("(contract|apr\\b|annual\\s+effective\\s+rate)"),
     ],

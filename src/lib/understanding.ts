@@ -49,24 +49,13 @@ export const MIN_WORDS = 6;
 const re = (s: string) => new RegExp(s, "iu");
 
 const TOPICS: [string, RegExp][] = [
-  ["job", re("(работ|подработ|ваканс|зарплат|оклад|смен[ауы](?!\\p{L})|резюме|стажир|трудоустр|требуется|ищем|бариста|курьер|жұмыс|жалақы|айлы[қғ]|hiring|salary|\\bjob\\b|vacanc|part-time|tutor)")],
+  ["job", re("(работ|подработ|ваканс|зарплат|оклад|смен[ауы](?!\\p{L})|резюме|стажир|трудоустр|требуется|ищем|бариста|курьер|жұмыс|жалақы|айлы[қғ]|hiring|salary|\\bjob\\b|vacanc|part-time|tutor|wanted|shifts?|per\\s+hour|в\\s+час)")],
   ["loan", re("(займ|кредит|несие|\\bloan|гэсв|жтм)")],
   ["invest", re("(депозит|вклад|инвест|доход|облигац|брокер|usdt|бирж|крипт|салым|табыс|deposit|savings|invest|profit|bond|interest)")],
-  ["shop", re("(рассрочк|скидк|доставк|товар|магазин|прода(ю|м|ж)|заказ|бөліп\\s+төле|installment|order|shipped|\\bshop)")],
-  ["bank", re("(банк|карт[аыуе]|сч[её]т|приложени|плат[её]ж|оплат|зачисл|стипенди|\\bbank|\\bcard\\b|account|payment|қосымша|шот)")],
-  ["service", re("(курс|обучени|договор|услуг|репетит|шарт|contract|course|lesson)")],
+  ["shop", re("(рассрочк|скидк|доставк|товар|магазин|прода(ю|м|ж)|куплю|сатамын|сатыл|for\\s+sale|заказ|бөліп\\s+төле|installment|order|shipped|\\bshop)")],
+  ["bank", re("(банк|карт[аыуе]|сч[её]т|приложени|плат[её]ж|оплат|зачисл|стипенди|\\bbank|\\bcard\\b|account|payment|қосымша|шот|коммунал|квитанц|кодты?|смс|sms)")],
+  ["service", re("(курс|обучени|договор|услуг|посылк|выдач|репетит|шарт|contract|course|lesson)")],
 ];
-
-/** Something of yours is asked for: money, card, account, data. */
-const REQUESTS: RegExp[] = [
-  re("(^|[^\\p{L}])(тво|ваш|сво)\\p{L}*\\s+(\\S+\\s+)?(карт|карточ|сч[её]т|аккаунт|логин|парол|данн|документ|удостовер)\\p{L}*"),
-  re("(^|[^\\p{L}])(перевед|скин|кин[ьуе]|отправ|внес|влож|закин|пополн|оплат|заплат|пришл|назов|продикт|введ|дай)(и|ите|ь|ьте|ешь|шь|е|ёшь|у|те)?(?!\\p{L})\\s*(\\S+\\s*){0,4}"),
-  re("(карта|шоты?)(ң|ңа|ңды|ңыз|ңызды|ңызға)\\p{L}*"),
-  re("(^|[^\\p{L}])(аударасың|аударыңыз|жібер|жіберіңіз|салсаң|төлейсің|төлейсіз|төлеңіз|енгізіңіз)(?!\\p{L})"),
-  re("\\byour\\s+(\\S+\\s+)?(card|account|login|password|id|details)\\b"),
-  re("\\b(send|transfer|deposit|pay|put\\s+in)\\s+(\\S+\\s+){0,3}(\\$|₸|\\d|money|fee|me|us)"),
-];
-const NEG = re("(^|[^\\p{L}])(не|никогда|никому|ешқашан|ешкімге|never|don'?t|do\\s+not)(?!\\p{L})");
 
 const KK_LETTERS = /[әғқңөұүһі]/iu;
 const RU_WORDS = /(^|[^\p{L}])(и|в|на|не|с|по|для|за|что|это|как|или|от|до|без|мы|ты|вы|я|к|у|из|есть|при|а|но|можно|тебе|вам|нам)(?=[^\p{L}]|$)/giu;
@@ -88,7 +77,12 @@ export function wordsOf(text: string): string[] {
 export function understand(
   norm: string,
   hits: Hit[],
-  opts: { aiUsed?: boolean; screenshot?: "ok" | "partial" | "unread" } = {},
+  opts: {
+    aiUsed?: boolean;
+    screenshot?: "ok" | "partial" | "unread";
+    /** Money, an account or data of the reader is mentioned (concepts.touchesYou). */
+    touches?: string | null;
+  } = {},
 ): Understanding {
   const words = wordsOf(norm).length;
   const topics = TOPICS.filter(([, rx]) => rx.test(norm)).map(([id]) => id);
@@ -97,16 +91,9 @@ export function understand(
   const calm = hits.filter((h) => h.contribution < 0);
   const real = risk.filter((h) => h.feature.strength !== "weak");
 
-  const unresolved: string[] = [];
-  if (real.length === 0) {
-    for (const sentence of norm.split(/[.!?\n]+/)) {
-      if (NEG.test(sentence)) continue;
-      for (const rx of REQUESTS) {
-        const m = sentence.match(rx);
-        if (m) unresolved.push(m[0].replace(/^[^\p{L}]+/u, "").trim());
-      }
-    }
-  }
+  // Money or data is involved and no rule can say why: that is a gap in
+  // understanding, not a sign of safety.
+  const unresolved = real.length === 0 && opts.touches ? [opts.touches] : [];
 
   const raises: ConfidenceNote[] = [];
   const lowers: ConfidenceNote[] = [];
@@ -138,5 +125,5 @@ export function understand(
   // The part we could not read or understand may change the answer.
   if (level === "high" && lowers.some((n) => n === "screenshot_unread" || n === "screenshot_partial" || n === "unresolved")) level = "medium";
   if (risk.length === 0 && !enough) level = "low";
-  return { level, enough, raises, lowers, words, topics, lang, unresolved: [...new Set(unresolved)] };
+  return { level, enough, raises, lowers, words, topics, lang, unresolved };
 }

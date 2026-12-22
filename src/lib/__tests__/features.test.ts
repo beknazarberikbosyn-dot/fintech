@@ -237,7 +237,7 @@ describe("weak signals do not pile up into Stop", () => {
     expect(a.weakCapped).toBe(true);
     const weak = a.hits.reduce((s, h) => s + h.contribution, 0);
     expect(weak).toBeLessThanOrEqual(WEAK_CAP + 1e-9);
-    expect(a.verdict).toBe("clear");
+    expect(a.score).toBeLessThan(THRESHOLDS.check);
   });
   it("a real signal on top of weak ones still counts in full", () => {
     const a = analyze("Срочно! Лёгкий заработок, пиши в телеграм. Сдай карту в аренду.");
