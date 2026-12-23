@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 const base = (process.env.BASE_URL || 'http://127.0.0.1:4173').replace(/\/$/, '');
-const browser = await chromium.launch();
+const browser = await chromium.launch({channel:"chrome",headless:!process.env.DEMO});
 try {
   const page = await browser.newPage({ viewport: {width: 320, height: 720}, reducedMotion: 'reduce' });
   const errors = [];
@@ -15,7 +15,7 @@ try {
     if (process.env.DEMO) await page.waitForTimeout(5000);
   }
   await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
+    await Promise.race([navigator.serviceWorker.ready, new Promise((_,reject)=>setTimeout(()=>reject(Error('Service worker unavailable')),10000))]);
     const existing = await caches.open('other-app-test');
     await existing.put('/sentinel',new Response('ok'));
   });
