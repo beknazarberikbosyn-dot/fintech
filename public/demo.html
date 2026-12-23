@@ -1,0 +1,21 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Saq · Демо</title>
+<style>body{background:#f7f6f1;color:#202529;font:18px/1.55 system-ui;margin:0}main{max-width:740px;margin:6vh auto;padding:24px}header,nav{display:flex;gap:12px;flex-wrap:wrap;align-items:center}header{justify-content:space-between;color:#884325}h1{font-size:clamp(32px,6vw,58px);line-height:1.12;letter-spacing:-.04em}article{min-height:320px}progress{width:100%;accent-color:#884325}button,a{font:inherit;padding:10px 16px;border:1px solid #884325;color:#884325;border-radius:8px;background:transparent;cursor:pointer}a{background:#884325;color:white;text-decoration:none}small{display:block;margin-top:30px}</style>
+<main><header><b>Saq</b><span>Демо · Русский</span></header><progress aria-label="Шаг" max="4" value="1"></progress>
+<article ><h1>Проверка предложения</h1><p>Вставьте обезличенный пример. Текст и распознанная картинка проверяются отдельно. Фрагменты подтверждают причины срабатывания.</p><p><a href="./" target="_blank" rel="noopener">Открыть в приложении ↗</a></p></article>
+<article hidden><h1>Что осталось неизвестным?</h1><p>Если сведений мало, уточните условия. Отметьте только факты из сообщения. Повторная проверка выполняется локально.</p><p><a href="./" target="_blank" rel="noopener">Открыть в приложении ↗</a></p></article>
+<article hidden><h1>Навык проверки</h1><p>Откройте тренажёр. Найдите подозрительные реплики, выберите ответ и сравните первую записанную попытку с лучшей.</p><p><a href="./trainer" target="_blank" rel="noopener">Открыть в приложении ↗</a></p></article>
+<article hidden><h1>Пределы алгоритма</h1><p>На наборе из 61 схемы отмечено 40, ещё 18 получили неопределённый ответ. Три пропущены. Индекс не является вероятностью.</p><p><a href="./accuracy" target="_blank" rel="noopener">Открыть в приложении ↗</a></p></article>
+<nav><button id="prev">Назад</button><button id="play">Пауза</button><button id="next">Далее</button></nav>
+<small>Обзор методики · 4 шага по 15 секунд. Примеры иллюстративные. Перед показом приложения откройте чистый профиль браузера без личных записей.</small></main>
+<script>
+const pages=document.querySelectorAll('article'),bar=document.querySelector('progress'),play=document.querySelector('#play');
+let step=0,timer;
+function pause(){clearInterval(timer);timer=null;play.textContent='Продолжить'}
+function show(n){step=(n+pages.length)%pages.length;pages.forEach((p,i)=>p.hidden=i!==step);bar.value=step+1}
+function start(){play.textContent='Пауза';timer=setInterval(()=>step===3?pause():show(step+1),15000)}
+play.onclick=()=>timer?pause():start();
+document.querySelector('#prev').onclick=()=>{pause();show(step-1)};
+document.querySelector('#next').onclick=()=>{pause();show(step+1)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+if(matchMedia('(prefers-reduced-motion: reduce)').matches)pause();else start();
+</script></html>

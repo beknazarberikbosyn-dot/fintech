@@ -21,6 +21,7 @@ type Shot = {
   state: "reading" | "ok" | "partial" | "unread";
   /** Raw on-device reading, kept to cross-check quotes the AI finds. */
   ocr: string | null;
+  frames?: number;
 };
 type Cloud = { state: "none" | "sending" | "sent" | "failed"; what?: string };
 type AiPart = { evidence: AiEvidence[]; claimed: number; kept: number; passes: 0 | 1 | 2 };
@@ -51,6 +52,17 @@ export function Check() {
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const redactRef = useRef<RedactHandle>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const latestText = useRef(text);
+  latestText.current = text;
+  function invalidate() {
+    abortRef.current?.abort();
+    setCloud({state:"none"});
+    setAi(null);
+    setResult(null);
+    setOffer(false);
+    setDone(new Set());
+    setError("");
+  }
   const pickRef = useRef(0);
 
   useEffect(() => {
@@ -101,19 +113,21 @@ export function Check() {
     else if (mode === "ask" && navigator.onLine !== false) setOffer(true);
   }
 
-  const wantsImage = (s: Shot | null) => Boolean(s && !(s.text && s.readBy));
+  const wantsImage = (s: Shot | null) => Boolean(s && !s.frames && !(s.text && s.readBy));
 
   async function sendToAi(typed = text, s = shot) {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     const typedMasked = maskPersonal(typed).text.trim();
     const shotMasked = s?.text ? maskPersonal(s.text).text : "";
     const image = wantsImage(s) ? (redactRef.current?.image() ?? (await encodeImage(s!.file))) : null;
+    if (ctrl.signal.aborted) return;
     if (!typedMasked && !shotMasked && !image) return;
     setOffer(false);
     const chars = typedMasked.length + shotMasked.length;
     const what = [chars ? f.privacy.whatText.replace("{n}", String(chars)) : "", image ? f.privacy.whatImage : ""].filter(Boolean).join(f.privacy.and);
     setCloud({ state: "sending", what });
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
     const r = await aiExtract({ text: typedMasked || undefined, shotText: shotMasked || undefined, image: image ?? undefined }, lang, ctrl.signal);
     if (ctrl.signal.aborted) return;
     if (!r) {
@@ -143,6 +157,7 @@ export function Check() {
   }
 
   function pickExample(k: Example) {
+    pickRef.current++;
     setExample(k);
     setText(EXAMPLES[k]);
     setShot(null);
@@ -150,21 +165,48 @@ export function Check() {
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
+    const file = files[0];
     e.target.value = "";
     if (!file) return;
+    invalidate();
     const id = ++pickRef.current;
     setExample(null);
     setResult(null);
     setOffer(false);
     setShot({ file, text: "", readBy: null, state: "reading", ocr: null });
+    // A batch stays local. Never fall back to uploading a single, unrelated image.
+    if (files.length > 1) {
+      if (files.length > 6) {
+        setShot(null);
+        setError({ru:"Выберите до 6 скриншотов.",kk:"6 суретке дейін таңдаңыз.",en:"Select up to 6 screenshots."}[lang]);
+        return;
+      }
+      const frames: string[] = [];
+      for (const frame of files) {
+        const value = await ocrImage(frame).catch(()=>null);
+        if (id !== pickRef.current) return;
+        if (!value || !assessTranscript({text:value,legibility:"good"}).ok) {
+          setShot(null);
+          setError({ru:"Часть переписки не распознана. Вставьте текст вручную.",kk:"Мәтін толық танылмады. Мәтінді енгізіңіз.",en:"Incomplete recognition. Paste the conversation text instead."}[lang]);
+          return;
+        }
+        frames.push(value.trim());
+      }
+      const combined = frames.join("\n\n");
+      const batch: Shot = {file, frames:frames.length, text:combined, readBy:"ocr", state:"ok", ocr:combined};
+      setShot(batch);
+      judge(latestText.current, batch, null);
+      toResult();
+      return;
+    }
     // Try the device's own text recognition first: then the picture never has to leave it.
     const ocr = await ocrImage(file);
     if (id !== pickRef.current) return;
     const good = Boolean(ocr && assessTranscript({ text: ocr, legibility: "good" }).ok);
     const next: Shot = { file, text: good ? ocr! : "", readBy: good ? "ocr" : null, state: good ? "ok" : "unread", ocr };
     setShot(next);
-    run(text, next);
+    run(latestText.current, next);
   }
 
   function changeMode(m: AiMode) {
@@ -217,6 +259,7 @@ export function Check() {
               ref={areaRef}
               value={text}
               onChange={(e) => {
+                invalidate();
                 setText(e.target.value);
                 setExample(null);
               }}
@@ -229,13 +272,14 @@ export function Check() {
             {shot && (
               <div className="shot">
                 <p className="attached label">
-                  <Icon name="image" size={16} /> {shot.file.name}
+                  <Icon name="image" size={16} /> {shot.frames ? ({ru:"Скриншотов",kk:"Суреттер",en:"Screenshots"}[lang] + ": " + shot.frames) : shot.file.name}
                   {shot.state === "reading" && <span role="status">{t.check.reading}</span>}
                   <button
                     type="button"
                     className="link-btn"
                     onClick={() => {
                       pickRef.current++;
+                      invalidate();
                       setShot(null);
                       setOffer(false);
                     }}
@@ -244,12 +288,12 @@ export function Check() {
                     ×
                   </button>
                 </p>
-                {shot.text && (
+                {(shot.text || shot.frames) && (
                   <div className="shot-text">
                     <label htmlFor="shot-text" className="label">
                       {f.sources.shotText}
                     </label>
-                    <textarea id="shot-text" rows={4} value={shot.text} spellCheck={false} onChange={(e) => setShot({ ...shot, text: e.target.value, state: "ok" })} />
+                    <textarea id="shot-text" rows={4} value={shot.text} spellCheck={false} onChange={(e) => { invalidate(); setShot({ ...shot, text: e.target.value, state: "ok" }); }} />
                     <p className="label note">{f.sources.shotTextHint}</p>
                   </div>
                 )}
@@ -258,8 +302,8 @@ export function Check() {
             <div className="paste-actions">
               <label className="btn ghost small file-btn">
                 <Icon name="image" size={18} />
-                {t.check.screenshot}
-                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onFile} className="visually-hidden" />
+                {t.check.screenshot} (1–6)
+                <input type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={onFile} className="visually-hidden" />
               </label>
               <button type="submit" className="btn check-btn" disabled={cloud.state === "sending" || shot?.state === "reading"}>
                 {t.check.submit}
@@ -322,6 +366,31 @@ export function Check() {
         </section>
       </div>
 
+      {result?.verdict === "unknown" && (
+        <fieldset className="panel" disabled={cloud.state === "sending"}>
+          <legend>{{ru:"Что ещё есть в сообщении? Добавьте только подтверждённый факт. Проверка локальная.",kk:"Хабарламада тағы не бар? Тек расталған деректі қосыңыз. Тексеру құрылғыда өтеді.",en:"What else is in the message? Add only confirmed facts. Recheck locally."}[lang]}</legend>
+          {[
+            {ru:"Просят сообщить код из SMS.",kk:"SMS кодын айтуды сұрайды.",en:"They ask for my SMS code."},
+            {ru:"Требуют предоплату за трудоустройство.",kk:"Жұмысқа тұру үшін алдын ала төлем талап етеді.",en:"They require an upfront fee for a job."},
+            {ru:"Обещают гарантированный доход без риска.",kk:"Тәуекелсіз кепілді табыс уәде етеді.",en:"They promise guaranteed returns without risk."}
+          ].map(labels => labels[lang]).filter(fact=>!text.includes(fact)).map(fact=>
+            <button type="button" className="btn" key={fact} onClick={()=>{
+              const updated = [text, fact].filter(Boolean).join("\n");
+              setText(updated);
+              setExample(null);
+              setOffer(false);
+              setDone(new Set());
+              judge(updated, shot, ai);
+              toResult();
+            }}>{fact}</button>)}
+        </fieldset>
+      )}
+      {result && <details className="panel">
+        <summary>{{ru:"Кратко для родителей · без исходного текста",kk:"Ата-анаға қысқаша · бастапқы мәтінсіз",en:"Family summary · original text excluded"}[lang]}</summary>
+        <p>{t.verdict[result.verdict]}</p>
+        <ul>{result.reasons.map((reason,i)=><li key={i}>{reason.feature.label[lang]} — {reason.feature.why[lang]}</li>)}</ul>
+        <p>{{ru:"Проверьте предложение вместе через официальный канал организации. Не сообщайте коды подтверждения.",kk:"Ұсынысты ұйымның ресми арнасы арқылы бірге тексеріңіз. Растау кодтарын бермеңіз.",en:"Check the offer together using an official contact. Keep verification codes private."}[lang]}</p>
+      </details>}
       {result && (
         <ResultDetails
           a={result}
