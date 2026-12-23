@@ -1,0 +1,63 @@
+/* Route snapshots and a mount fallback for history and older browsers. */
+@keyframes arrive {
+  from { opacity: .45; filter: brightness(.72); }
+}
+@keyframes settle {
+  from { opacity: .62; transform: translateY(5px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) { animation-duration: 140ms; }
+  ::view-transition-new(root) { animation: arrive 230ms ease-out; }
+  main > :first-child { animation: arrive 200ms ease-out; }
+  :root:active-view-transition main > :first-child { animation: none; }
+
+  @supports (animation-timeline: view()) {
+    .help-steps, .acc-table, .reasons, .inv-evidence {
+      animation: settle linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 25%;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* A recessed baseline keeps the projected amounts together. */
+.sim-stats {
+  background: var(--stone-deep);
+  box-shadow: inset 0 1px #0009, 0 1px var(--stone-edge);
+  padding: 14px 12px;
+}
+.sim-stats dd, .verdict-score strong, .verdict-word {
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 0 #0009;
+}
+.chart-box { border-block: 1px solid var(--stone-edge); }
+.reason:focus-within, .chat-item:focus-visible { background: var(--stone-raised); }
+@media (hover: hover) and (pointer: fine) {
+  .acc-table tbody tr:hover, .cm tr:hover, .chat-item:hover,
+  .reason:hover { background-color: var(--stone-raised); }
+  .chip:hover, .field input:hover, textarea:hover { border-color: var(--mark-2); }
+}
+@keyframes incise { from { clip-path: inset(0 100% 0 0); } }
+@media (prefers-reduced-motion: no-preference) {
+  .chart > path { animation: incise 420ms ease-out; }
+  .verdict-word, .sim-headline { animation: arrive 240ms ease-out; }
+  .verdict-score, .chat-result-head { animation: settle 210ms 65ms backwards; }
+  .chip, .chat-item, .reason { transition: background-color 140ms, border-color 140ms; }
+  .chip:active, .btn:active { translate: 0 1px; }
+}
+
+.metric-track, .metric-track > span { display: block; height: 3px; }
+.metric-track {
+  margin-top: 6px;
+  background: var(--stone-edge);
+  box-shadow: 0 1px #0008 inset;
+}
+.metric-track > span { background: var(--mark); transform-origin: left; }
+@media (prefers-reduced-motion: no-preference) {
+  .metric-track { animation: incise 380ms ease-out; }
+}

@@ -20,7 +20,7 @@ export function App() {
     document.documentElement.lang = lang;
   }, [lang]);
   const { pathname } = useLocation();
-  useEffect(() => window.scrollTo(0, 0), [pathname]);
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
   return (
     <LangContext.Provider value={{ lang, setLang }}>

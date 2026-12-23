@@ -138,9 +138,24 @@ export function Accuracy() {
                   <td>{r.notUnderstood}</td>
                   <td>{r.missed}</td>
                   <td>{r.falseAny}</td>
-                  <td>{pct(r.flag.precision)}</td>
-                  <td>{pct(r.flag.recall)}</td>
-                  <td>{r.flag.f1.toFixed(2)}</td>
+                  <td>
+                    {pct(r.flag.precision)}
+                    <span aria-hidden="true" className="metric-track">
+                      <span style={{ transform: `scaleX(${r.flag.precision})` }} />
+                    </span>
+                  </td>
+                  <td>
+                    {pct(r.flag.recall)}
+                    <span aria-hidden="true" className="metric-track">
+                      <span style={{ transform: `scaleX(${r.flag.recall})` }} />
+                    </span>
+                  </td>
+                  <td>
+                    {r.flag.f1.toFixed(2)}
+                    <span aria-hidden="true" className="metric-track">
+                      <span style={{ transform: `scaleX(${r.flag.f1})` }} />
+                    </span>
+                  </td>
                 </tr>
               );
             })}

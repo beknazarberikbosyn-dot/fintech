@@ -30,7 +30,7 @@ export function Layout({ children }: { children: ReactNode }) {
   ];
   const inExtra = extra.some((l) => loc.pathname.startsWith(l.to));
   const link = (l: { to: string; label: string }) => (
-    <NavLink key={l.to} to={l.to} end={l.to === "/"}>
+    <NavLink viewTransition key={l.to} to={l.to} end={l.to === "/"}>
       {l.label}
     </NavLink>
   );
@@ -43,7 +43,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <header className="top">
         <div className="wrap">
           <div className="top-row">
-            <NavLink to="/" className="brand" aria-label="Saq">
+            <NavLink viewTransition to="/" className="brand" aria-label="Saq">
               <EyeMark />
               <span className="brand-word">Saq</span>
               <span className="brand-tag">{t.brandTag}</span>
