@@ -25,6 +25,7 @@ export function maxPoints(c: Chat) {
 export function Trainer() {
   const { t, lang } = useT();
   const [progress, setProgress] = useState<TrainerProgress>(() => load("trainer", emptyProgress));
+  const [first, setFirst] = useState<Record<string,number>>(()=>load("trainer-first",{}));
   const [chatId, setChatId] = useState(CHATS[0].id);
   const [marked, setMarked] = useState<Set<number>>(new Set());
   const [verdict, setVerdict] = useState<boolean | null>(null);
@@ -68,6 +69,11 @@ export function Trainer() {
     });
     const pts = Math.max(0, found * FLAG_PTS - wrong * WRONG_PTS + (verdict === chat.scam ? VERDICT_PTS : 0));
     const next = { ...progress, best: { ...progress.best, [chat.id]: Math.max(progress.best[chat.id] ?? 0, pts) } };
+    if (first[chat.id] == null) {
+      const baseline = {...first, [chat.id]:pts};
+      setFirst(baseline);
+      save("trainer-first", baseline);
+    }
     setProgress(next);
     save("trainer", next);
   }
@@ -117,6 +123,9 @@ export function Trainer() {
             <span className="label">{t.trainer.total}</span>
             <strong className="num">{total}</strong>
           </p>
+          {first[chat.id] != null && <p className="muted">
+            {{ru:"Этот диалог · первая записанная попытка / лучший результат",kk:"Осы диалог · алғашқы жазылған әрекет / үздік нәтиже",en:"This chat · first recorded / best score"}[lang]}: {first[chat.id]} / {progress.best[chat.id] ?? 0}
+          </p>}
         </nav>
 
         <section className="chat" aria-label={chat.name}>
