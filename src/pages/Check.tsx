@@ -51,6 +51,17 @@ export function Check() {
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const redactRef = useRef<RedactHandle>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const latestText = useRef(text);
+  latestText.current = text;
+  function invalidate() {
+    abortRef.current?.abort();
+    setCloud({state:"none"});
+    setAi(null);
+    setResult(null);
+    setOffer(false);
+    setDone(new Set());
+    setError("");
+  }
   const pickRef = useRef(0);
 
   useEffect(() => {
@@ -104,16 +115,18 @@ export function Check() {
   const wantsImage = (s: Shot | null) => Boolean(s && !(s.text && s.readBy));
 
   async function sendToAi(typed = text, s = shot) {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     const typedMasked = maskPersonal(typed).text.trim();
     const shotMasked = s?.text ? maskPersonal(s.text).text : "";
     const image = wantsImage(s) ? (redactRef.current?.image() ?? (await encodeImage(s!.file))) : null;
+    if (ctrl.signal.aborted) return;
     if (!typedMasked && !shotMasked && !image) return;
     setOffer(false);
     const chars = typedMasked.length + shotMasked.length;
     const what = [chars ? f.privacy.whatText.replace("{n}", String(chars)) : "", image ? f.privacy.whatImage : ""].filter(Boolean).join(f.privacy.and);
     setCloud({ state: "sending", what });
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
     const r = await aiExtract({ text: typedMasked || undefined, shotText: shotMasked || undefined, image: image ?? undefined }, lang, ctrl.signal);
     if (ctrl.signal.aborted) return;
     if (!r) {
@@ -143,6 +156,7 @@ export function Check() {
   }
 
   function pickExample(k: Example) {
+    pickRef.current++;
     setExample(k);
     setText(EXAMPLES[k]);
     setShot(null);
@@ -153,6 +167,7 @@ export function Check() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    invalidate();
     const id = ++pickRef.current;
     setExample(null);
     setResult(null);
@@ -164,7 +179,7 @@ export function Check() {
     const good = Boolean(ocr && assessTranscript({ text: ocr, legibility: "good" }).ok);
     const next: Shot = { file, text: good ? ocr! : "", readBy: good ? "ocr" : null, state: good ? "ok" : "unread", ocr };
     setShot(next);
-    run(text, next);
+    run(latestText.current, next);
   }
 
   function changeMode(m: AiMode) {
@@ -217,6 +232,7 @@ export function Check() {
               ref={areaRef}
               value={text}
               onChange={(e) => {
+                invalidate();
                 setText(e.target.value);
                 setExample(null);
               }}
@@ -236,6 +252,7 @@ export function Check() {
                     className="link-btn"
                     onClick={() => {
                       pickRef.current++;
+                      invalidate();
                       setShot(null);
                       setOffer(false);
                     }}
@@ -249,7 +266,7 @@ export function Check() {
                     <label htmlFor="shot-text" className="label">
                       {f.sources.shotText}
                     </label>
-                    <textarea id="shot-text" rows={4} value={shot.text} spellCheck={false} onChange={(e) => setShot({ ...shot, text: e.target.value, state: "ok" })} />
+                    <textarea id="shot-text" rows={4} value={shot.text} spellCheck={false} onChange={(e) => { invalidate(); setShot({ ...shot, text: e.target.value, state: "ok" }); }} />
                     <p className="label note">{f.sources.shotTextHint}</p>
                   </div>
                 )}
@@ -322,6 +339,25 @@ export function Check() {
         </section>
       </div>
 
+      {result?.verdict === "unknown" && (
+        <fieldset className="panel" disabled={cloud.state === "sending"}>
+          <legend>{{ru:"Что ещё есть в сообщении? Добавьте только подтверждённый факт. Проверка локальная.",kk:"Хабарламада тағы не бар? Тек расталған деректі қосыңыз. Тексеру құрылғыда өтеді.",en:"What else is in the message? Add only confirmed facts. Recheck locally."}[lang]}</legend>
+          {[
+            {ru:"Просят сообщить код из SMS.",kk:"SMS кодын айтуды сұрайды.",en:"They ask for my SMS code."},
+            {ru:"Требуют предоплату за трудоустройство.",kk:"Жұмысқа тұру үшін алдын ала төлем талап етеді.",en:"They require an upfront fee for a job."},
+            {ru:"Обещают гарантированный доход без риска.",kk:"Тәуекелсіз кепілді табыс уәде етеді.",en:"They promise guaranteed returns without risk."}
+          ].map(labels => labels[lang]).filter(fact=>!text.includes(fact)).map(fact=>
+            <button type="button" className="btn" key={fact} onClick={()=>{
+              const updated = [text, fact].filter(Boolean).join("\n");
+              setText(updated);
+              setExample(null);
+              setOffer(false);
+              setDone(new Set());
+              judge(updated, shot, ai);
+              toResult();
+            }}>{fact}</button>)}
+        </fieldset>
+      )}
       {result && (
         <ResultDetails
           a={result}
