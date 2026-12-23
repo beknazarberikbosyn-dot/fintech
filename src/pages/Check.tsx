@@ -21,6 +21,7 @@ type Shot = {
   state: "reading" | "ok" | "partial" | "unread";
   /** Raw on-device reading, kept to cross-check quotes the AI finds. */
   ocr: string | null;
+  frames?: number;
 };
 type Cloud = { state: "none" | "sending" | "sent" | "failed"; what?: string };
 type AiPart = { evidence: AiEvidence[]; claimed: number; kept: number; passes: 0 | 1 | 2 };
@@ -112,7 +113,7 @@ export function Check() {
     else if (mode === "ask" && navigator.onLine !== false) setOffer(true);
   }
 
-  const wantsImage = (s: Shot | null) => Boolean(s && !(s.text && s.readBy));
+  const wantsImage = (s: Shot | null) => Boolean(s && !s.frames && !(s.text && s.readBy));
 
   async function sendToAi(typed = text, s = shot) {
     abortRef.current?.abort();
@@ -164,7 +165,8 @@ export function Check() {
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
+    const file = files[0];
     e.target.value = "";
     if (!file) return;
     invalidate();
@@ -173,6 +175,31 @@ export function Check() {
     setResult(null);
     setOffer(false);
     setShot({ file, text: "", readBy: null, state: "reading", ocr: null });
+    // A batch stays local. Never fall back to uploading a single, unrelated image.
+    if (files.length > 1) {
+      if (files.length > 6) {
+        setShot(null);
+        setError({ru:"Выберите до 6 скриншотов.",kk:"6 суретке дейін таңдаңыз.",en:"Select up to 6 screenshots."}[lang]);
+        return;
+      }
+      const frames: string[] = [];
+      for (const frame of files) {
+        const value = await ocrImage(frame).catch(()=>null);
+        if (id !== pickRef.current) return;
+        if (!value || !assessTranscript({text:value,legibility:"good"}).ok) {
+          setShot(null);
+          setError({ru:"Часть переписки не распознана. Вставьте текст вручную.",kk:"Мәтін толық танылмады. Мәтінді енгізіңіз.",en:"Incomplete recognition. Paste the conversation text instead."}[lang]);
+          return;
+        }
+        frames.push(value.trim());
+      }
+      const combined = frames.join("\n\n");
+      const batch: Shot = {file, frames:frames.length, text:combined, readBy:"ocr", state:"ok", ocr:combined};
+      setShot(batch);
+      judge(latestText.current, batch, null);
+      toResult();
+      return;
+    }
     // Try the device's own text recognition first: then the picture never has to leave it.
     const ocr = await ocrImage(file);
     if (id !== pickRef.current) return;
@@ -245,7 +272,7 @@ export function Check() {
             {shot && (
               <div className="shot">
                 <p className="attached label">
-                  <Icon name="image" size={16} /> {shot.file.name}
+                  <Icon name="image" size={16} /> {shot.frames ? ({ru:"Скриншотов",kk:"Суреттер",en:"Screenshots"}[lang] + ": " + shot.frames) : shot.file.name}
                   {shot.state === "reading" && <span role="status">{t.check.reading}</span>}
                   <button
                     type="button"
@@ -261,7 +288,7 @@ export function Check() {
                     ×
                   </button>
                 </p>
-                {shot.text && (
+                {(shot.text || shot.frames) && (
                   <div className="shot-text">
                     <label htmlFor="shot-text" className="label">
                       {f.sources.shotText}
@@ -275,8 +302,8 @@ export function Check() {
             <div className="paste-actions">
               <label className="btn ghost small file-btn">
                 <Icon name="image" size={18} />
-                {t.check.screenshot}
-                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onFile} className="visually-hidden" />
+                {t.check.screenshot} (1–6)
+                <input type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={onFile} className="visually-hidden" />
               </label>
               <button type="submit" className="btn check-btn" disabled={cloud.state === "sending" || shot?.state === "reading"}>
                 {t.check.submit}
@@ -358,6 +385,12 @@ export function Check() {
             }}>{fact}</button>)}
         </fieldset>
       )}
+      {result && <details className="panel">
+        <summary>{{ru:"Кратко для родителей · без исходного текста",kk:"Ата-анаға қысқаша · бастапқы мәтінсіз",en:"Family summary · original text excluded"}[lang]}</summary>
+        <p>{t.verdict[result.verdict]}</p>
+        <ul>{result.reasons.map((reason,i)=><li key={i}>{reason.feature.label[lang]} — {reason.feature.why[lang]}</li>)}</ul>
+        <p>{{ru:"Проверьте предложение вместе через официальный канал организации. Не сообщайте коды подтверждения.",kk:"Ұсынысты ұйымның ресми арнасы арқылы бірге тексеріңіз. Растау кодтарын бермеңіз.",en:"Check the offer together using an official contact. Keep verification codes private."}[lang]}</p>
+      </details>}
       {result && (
         <ResultDetails
           a={result}
