@@ -5,6 +5,15 @@ const base = (process.env.BASE_URL || 'http://127.0.0.1:4173').replace(/\/$/, ''
 const browser = await chromium.launch({channel:"chrome",headless:!process.env.DEMO});
 try {
   const page = await browser.newPage({ viewport: {width: 320, height: 720}, reducedMotion: 'reduce' });
+  await page.goto(base + '/demo.html');
+  await page.locator('#next').click();
+  assert.equal(await page.locator('progress').getAttribute('value'), '2');
+  await page.locator('#prev').click();
+  assert.equal(await page.locator('progress').getAttribute('value'), '1');
+  await page.evaluate(async () => {
+    const existing = await caches.open('other-app-test');
+    await existing.put('/sentinel', new Response('ok'));
+  });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   for (const path of ["/","/trainer","/accuracy"]) {
@@ -16,8 +25,7 @@ try {
   }
   await page.evaluate(async () => {
     await Promise.race([navigator.serviceWorker.ready, new Promise((_,reject)=>setTimeout(()=>reject(Error('Service worker unavailable')),10000))]);
-    const existing = await caches.open('other-app-test');
-    await existing.put('/sentinel',new Response('ok'));
+
   });
   await page.reload();
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
