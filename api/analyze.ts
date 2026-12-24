@@ -41,6 +41,7 @@ export const CATALOG_ENTRIES: [string, string][] = [
   ["easy_money", "Easy money, no experience needed, passive income"],
   ["crypto_forex", "Crypto, forex, trading bot, arbitrage, investment club"],
   ["messenger_only", "Communication only via DM / messenger"],
+  ["loan_advance", "Explicit request to pay a fee or insurance before loan disbursement. Exclude warnings, negations and fees deducted from proceeds."],
   ["loan_pressure", "Loan with no checks, guaranteed approval"],
   ["licence_claim", "Names a regulator (ARDFM) licence or licence number"],
   ["official_installment", "Official interest-free installment (0-0-12) via a bank app or shop"],

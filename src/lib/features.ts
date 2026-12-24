@@ -799,6 +799,26 @@ export const FEATURES: Feature[] = [
 
   // ── Loans ────────────────────────────────────────────────────────────────
   {
+    id: "loan_advance",
+    weight: 3.8,
+    reliability: 0.9,
+    kind: "loan",
+    category: "upfront_payment",
+    strength: "moderate",
+    negatable: true,
+    patterns: [
+      re("(платите|оплатите|оплати|внеси|внесите|переведи|переведите) (комиссию|страховку) (до|перед) (выдачи|выдачей) (займа|кредита)"),
+      re("(несие|қарыз) берілмей тұрып (комиссия|сақтандыру) төле(?!ме)"),
+      re("pay (a |the )?(fee|processing fee|insurance) before (receiving|getting) (the |your |a )?loan"),
+    ],
+    label: { ru: "Платёж до выдачи займа", kk: "Несие берілгенге дейінгі төлем", en: "Fee before loan disbursement" },
+    why: {
+      ru: "Тебя просят заплатить до получения денег. Приостанови перевод и проверь условия через официальный канал кредитора.",
+      kk: "Ақша алғанға дейін төлем сұрап тұр. Аударымды тоқтатып, шарттарды несие берушінің ресми арнасы арқылы тексер.",
+      en: "You are asked to pay before receiving funds. Pause and verify the terms directly with the lender through an official channel.",
+    },
+  },
+  {
     id: "loan_pressure",
     weight: 1.1,
     kind: "loan",

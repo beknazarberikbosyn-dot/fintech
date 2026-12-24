@@ -11,6 +11,11 @@ const has = (id: string, text: string) => matchFeature(FEATURE_BY_ID[id], text) 
 
 // Same meaning, different words. Each line must be detected as the feature.
 const PARAPHRASES: Record<string, string[]> = {
+  loan_advance: [
+    "Переведите страховку перед выдачей кредита",
+    "Несие берілмей тұрып комиссия төлеңіз",
+    "Pay the processing fee before getting your loan",
+  ],
   card_rent: [
     "Сдай свою карту в аренду на неделю",
     "Брат, нужна твоя карточка на пару дней",

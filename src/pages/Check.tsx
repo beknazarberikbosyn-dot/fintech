@@ -10,6 +10,7 @@ import { load, save, type AiMode } from "../lib/store";
 import { DotField, Icon } from "../components/Marks";
 import { encodeImage, Redact, type RedactHandle } from "../components/Redact";
 import { ResultDetails, VerdictLine, type SourceState } from "../components/Result";
+import { followUp } from "../lib/followUp";
 import { Steps } from "../components/Steps";
 
 type Example = keyof typeof EXAMPLES;
@@ -366,10 +367,11 @@ export function Check() {
         </section>
       </div>
 
-      {result?.verdict === "unknown" && (
+      {result && (result.verdict === "unknown" || result.verdict === "clear") && (
         <fieldset className="panel" disabled={cloud.state === "sending"}>
           <legend>{{ru:"Что ещё есть в сообщении? Добавьте только подтверждённый факт. Проверка локальная.",kk:"Хабарламада тағы не бар? Тек расталған деректі қосыңыз. Тексеру құрылғыда өтеді.",en:"What else is in the message? Add only confirmed facts. Recheck locally."}[lang]}</legend>
           {[
+            ...followUp,
             {ru:"Просят сообщить код из SMS.",kk:"SMS кодын айтуды сұрайды.",en:"They ask for my SMS code."},
             {ru:"Требуют предоплату за трудоустройство.",kk:"Жұмысқа тұру үшін алдын ала төлем талап етеді.",en:"They require an upfront fee for a job."},
             {ru:"Обещают гарантированный доход без риска.",kk:"Тәуекелсіз кепілді табыс уәде етеді.",en:"They promise guaranteed returns without risk."}
