@@ -4,6 +4,7 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { App } from "./App";
 import "./styles.css";
 import "./motion.css";
+import "./identity.css";
 
 const router = createBrowserRouter(
   [{ path: "*", element: <App /> }],

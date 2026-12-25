@@ -353,13 +353,23 @@ export function Check() {
               size={300}
               label={result ? `${t.result.score}: ${result.score} ${t.result.of}` : t.result.score}
             />
+            <svg className="assay" aria-hidden="true" viewBox="-200 -200 400 400" fill="none" stroke="currentColor">
+              <circle r="185" opacity=".45" />
+              <circle r="156" opacity=".32" />
+              {Array.from({ length: 100 }, (_, i) => (
+                <path key={i} transform={`rotate(${i * 3.6})`} d={i % 5 ? "M0 -180v5" : "M0 -181v14"} />
+              ))}
+              {[0, 90, 180, 270].map(angle =>
+                <path key={angle} transform={`rotate(${angle})`} d="M0 -197l6 12 -6 12 -6 -12Z" fill="var(--stone)" strokeWidth="2" />
+              )}
+            </svg>
           </div>
           {result ? (
             <VerdictLine a={result} />
           ) : (
             <div className="tablet-idle">
               <p className="idle-num num">
-                <strong>0</strong> <span className="muted">{t.result.of}</span>
+                <strong>—</strong> <span className="muted">{t.result.of}</span>
               </p>
               <p className="muted">{t.result.idle}</p>
             </div>

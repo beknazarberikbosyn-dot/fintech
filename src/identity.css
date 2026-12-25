@@ -1,0 +1,44 @@
+/* Survey dial around the existing 100 marks. */
+.tablet-field {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background: radial-gradient(circle, #110e0a 0 54%, #332b20 55%, #171410 56% 65%, transparent 66%);
+}
+.tablet-field .dot-field { width: 52%; height: auto; }
+.assay { position: absolute; inset: 0; width: 100%; color: #c19a58; pointer-events: none; }
+.check-title { line-height: 1.12; text-wrap: balance; }
+.check-title .t-long { display: none; }
+.check-title .t-short { display: inline; }
+.check-title::first-letter { color: #eec27a; }
+.paste { outline: 1px solid #665339; outline-offset: 3px; margin: 4px; }
+.paste:focus-within { outline-color: #eec27a; }
+.paste textarea { min-height: 8rem; }
+.paste .check-btn { background: #efc986; color: var(--stone-deep); }
+.check-input .examples { padding-top: 16px; border-top: 1px solid var(--stone-edge); }
+.page-head { border-bottom: 1px solid #68533b; margin-bottom: 24px; }
+.page-head h1, .check-title { color: #f5e9d6; }
+@media (min-width:900px) {
+  .tablet { justify-items:center; padding-top:0; }
+  .tablet-field { width:min(100%,420px); }
+  .tablet-idle { text-align:center; max-width:32ch; }
+  .check-grid { padding-top:42px; }
+  .check-title { font-size:clamp(3rem,5vw,4.75rem); letter-spacing:-.035em; margin-bottom:32px; }
+}
+@media (max-width:719px) {
+  .check-title { font-size:clamp(2rem,8vw,3rem); margin-bottom:22px; }
+}
+
+.sim-out .chart-box {
+  background-color:var(--stone-deep);
+  background-image:linear-gradient(90deg,#dfc68f0d 1px,transparent 1px);
+  background-size:10% 100%;
+}
+.sim-stats { gap:16px; flex-wrap:wrap; }
+.sim-stats dd { color:#efc986; }
+.chat-item[aria-current=true] { box-shadow:inset 3px 0 #efc986; }
+.sim-in .field:focus-within label, .help-n { color:#efc986; }
+@media(min-width:900px) {
+  .sim-in { border-left:1px solid #68533b; padding-left:24px; }
+}
