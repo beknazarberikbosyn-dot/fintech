@@ -10,7 +10,7 @@ import { load, save, type AiMode } from "../lib/store";
 import { DotField, Icon } from "../components/Marks";
 import { encodeImage, Redact, type RedactHandle } from "../components/Redact";
 import { ResultDetails, VerdictLine, type SourceState } from "../components/Result";
-import { followUp } from "../lib/followUp";
+import { Emergency, Interview } from "../components/Interview";
 import { Steps } from "../components/Steps";
 
 type Example = keyof typeof EXAMPLES;
@@ -55,7 +55,9 @@ export function Check() {
   const abortRef = useRef<AbortController | null>(null);
   const latestText = useRef(text);
   latestText.current = text;
+  const [confirmed, setConfirmed] = useState<string[]>([]);
   function invalidate() {
+    setConfirmed([]);
     abortRef.current?.abort();
     setCloud({state:"none"});
     setAi(null);
@@ -75,9 +77,11 @@ export function Check() {
     requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }));
 
   /** Every source is analysed separately, then the evidence is merged (engine.analyzeParts). */
-  function judge(typed: string, s: Shot | null, extra: AiPart | null) {
+  function judge(typed: string, s: Shot | null, extra: AiPart | null, details: string[] = []) {
+    setConfirmed(details);
     const parts: Part[] = [
       { text: typed, origin: "user_text" },
+      ...details.map(text => ({ text, origin: "user_text" as const })),
       { text: s?.text ?? "", origin: "screenshot" },
     ];
     setAi(extra);
@@ -238,6 +242,7 @@ export function Check() {
   return (
     <div className="wrap">
       <Steps at={step} />
+      <Emergency />
       <div className="check-grid">
         <section className="check-input" aria-labelledby="check-h">
           <h1 id="check-h" className="check-title">
@@ -377,26 +382,18 @@ export function Check() {
         </section>
       </div>
 
-      {result && (result.verdict === "unknown" || result.verdict === "clear") && (
-        <fieldset className="panel" disabled={cloud.state === "sending"}>
-          <legend>{{ru:"Что ещё есть в сообщении? Добавьте только подтверждённый факт. Проверка локальная.",kk:"Хабарламада тағы не бар? Тек расталған деректі қосыңыз. Тексеру құрылғыда өтеді.",en:"What else is in the message? Add only confirmed facts. Recheck locally."}[lang]}</legend>
-          {[
-            ...followUp,
-            {ru:"Просят сообщить код из SMS.",kk:"SMS кодын айтуды сұрайды.",en:"They ask for my SMS code."},
-            {ru:"Требуют предоплату за трудоустройство.",kk:"Жұмысқа тұру үшін алдын ала төлем талап етеді.",en:"They require an upfront fee for a job."},
-            {ru:"Обещают гарантированный доход без риска.",kk:"Тәуекелсіз кепілді табыс уәде етеді.",en:"They promise guaranteed returns without risk."}
-          ].map(labels => labels[lang]).filter(fact=>!text.includes(fact)).map(fact=>
-            <button type="button" className="btn" key={fact} onClick={()=>{
-              const updated = [text, fact].filter(Boolean).join("\n");
-              setText(updated);
-              setExample(null);
-              setOffer(false);
-              setDone(new Set());
-              judge(updated, shot, ai);
-              toResult();
-            }}>{fact}</button>)}
-        </fieldset>
-      )}
+      {result && confirmed.length > 0 && <div className="interview">
+        <strong>{{ru:"Учтены уточнения",kk:"Нақтылаулар ескерілді",en:"Included details"}[lang]}</strong>
+        <ul>{confirmed.map(x=><li key={x}>{x}</li>)}</ul>
+        <button className="btn ghost small" onClick={()=>{setDone(new Set()); judge(text,shot,ai);}}>{{ru:"Сбросить уточнения",kk:"Нақтылауды жою",en:"Reset details"}[lang]}</button>
+      </div>}
+      {result && !confirmed.length && result.verdict !== "stop" && cloud.state !== "sending" &&
+        <Interview key={runId} text={[text,shot?.text,result.kind].join(" ")} apply={items=>{
+          setOffer(false);
+          setDone(new Set());
+          judge(text,shot,ai,items);
+          toResult();
+        }} />}
       {result && <details className="panel">
         <summary>{{ru:"Кратко для родителей · без исходного текста",kk:"Ата-анаға қысқаша · бастапқы мәтінсіз",en:"Family summary · original text excluded"}[lang]}</summary>
         <p>{t.verdict[result.verdict]}</p>

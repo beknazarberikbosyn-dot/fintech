@@ -42,3 +42,8 @@
 @media(min-width:900px) {
   .sim-in { border-left:1px solid #68533b; padding-left:24px; }
 }
+
+.interview { min-width:0; margin:16px 0; padding:14px; border:1px solid var(--stone-edge); }
+.interview summary { cursor:pointer; color:#efc986; }
+.interview li { margin:8px 0; }
+.interview p { margin-bottom:12px; }

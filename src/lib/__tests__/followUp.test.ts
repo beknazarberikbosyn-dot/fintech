@@ -14,3 +14,15 @@ it("does not infer an advance payment from a negation or later fee", () => {
     expect(analyze(text).hits.some(h => h.feature.id === "loan_advance")).toBe(false);
   }
 });
+
+import { nextFact } from "../followUp";
+it("branches only after confirmation",()=>{
+  expect(nextFact("несие",[])).toBe("loan");
+  expect(nextFact("loan",[{id:"loan",yes:true}])).toBe("card");
+  expect(nextFact("loan",[{id:"loan",yes:false}])).toBe("code");
+});
+it("recognizes pre-disbursement requests in either word order",()=>{
+  for(const line of ["До выдачи кредита внесите комиссию","Несие алу үшін алдымен комиссия төле","Pay a release fee to unlock your loan"])
+    expect(analyze(line).hits.some(h=>h.feature.id==="loan_advance")).toBe(true);
+  expect(analyze("До выдачи кредита не вносите комиссию").hits.some(h=>h.feature.id==="loan_advance")).toBe(false);
+});
